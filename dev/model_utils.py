@@ -326,9 +326,9 @@ class SkinsDataset(Dataset):
     """Las skins de un split, con su condicion.
 
     Guarda las imagenes en `uint8` y las convierte a `float32` en 0-1 al pedirlas:
-    las 24.000 skins de train ocupan 98 MB en `uint8` y 393 MB en `float32`, y en
-    Colab esa diferencia es real. La conversion por item es barata al lado del
-    forward.
+    una skin son 4x64x64 = 16 KiB en `uint8`, asi que las 24.043 de train ocupan
+    375 MiB, y en `float32` serian 1,5 GiB. En Colab esa diferencia es real. La
+    conversion por item es barata al lado del forward.
     """
 
     def __init__(self, imagenes: torch.Tensor, condiciones: torch.Tensor, ids: list[str]) -> None:
