@@ -296,7 +296,10 @@ def versiones() -> dict[str, str]:
         ("huggingface_hub", "huggingface_hub"),
     ):
         try:
-            datos[clave] = __import__(modulo).__version__
+            # str() porque torch.__version__ es un TorchVersion, no un str: si este
+            # dict termina dentro de un .pt, el archivo deja de cargar con
+            # weights_only=True (ver el paso 3).
+            datos[clave] = str(__import__(modulo).__version__)
         except ImportError:
             datos[clave] = "no instalado"
     return datos

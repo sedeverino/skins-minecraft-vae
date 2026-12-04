@@ -604,6 +604,46 @@ def diccionario_exportacion(
     }
 
 
+def cargar_checkpoint(
+    ruta: Path | str,
+    dispositivo: torch.device | str = "cpu",
+) -> dict:
+    """Carga un checkpoint del paso 3 (`mejor.pt`) con la guarda `weights_only` puesta.
+
+    Permite explicitamente `TorchVersion` porque los checkpoints anteriores al
+    4-dic-2026 guardaron `torch.__version__` sin pasarlo por `str()`, y el
+    unpickler seguro rechaza cualquier clase que no este en su lista. Es una clase
+    que hereda de `str`, asi que admitirla no baja la guarda de verdad: sigue
+    siendo imposible que el archivo ejecute codigo arbitrario al cargarse. Los
+    checkpoints nuevos no la necesitan, pero no cuesta nada seguir leyendo los viejos.
+    """
+    from torch.torch_version import TorchVersion
+
+    torch.serialization.add_safe_globals([TorchVersion])
+    datos = torch.load(Path(ruta), map_location=dispositivo, weights_only=True)
+    faltan = {"state_dict", "dim_latente", "dim_condicion", "quitar_maxpool"} - set(datos)
+    if faltan:
+        raise ValueError(f"{Path(ruta).name} no parece un checkpoint del paso 3: falta {sorted(faltan)}")
+    return datos
+
+
+def modelo_del_checkpoint(
+    datos: dict,
+    dispositivo: torch.device | str = "cpu",
+) -> CVAE:
+    """Reconstruye el CVAE de un checkpoint y le carga los pesos, en modo `eval`."""
+    modelo = CVAE(
+        dim_latente=int(datos["dim_latente"]),
+        dim_condicion=int(datos["dim_condicion"]),
+        preentrenado=False,
+        quitar_maxpool=bool(datos["quitar_maxpool"]),
+        canales_decoder=tuple(datos["canales_decoder"]),
+    )
+    modelo.load_state_dict(datos["state_dict"])
+    modelo.to(dispositivo).eval()
+    return modelo
+
+
 def cargar_modelo(
     ruta: Path | str = config.RUTA_MODELO_EXPORTADO,
     dispositivo: torch.device | str = "cpu",

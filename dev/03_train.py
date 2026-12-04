@@ -437,8 +437,11 @@ else:
         "epoch": mejor["epoch"],
         "perdida_val_beta1": mejor["perdida_val"],
         "beta": BETA,
-        "torch": torch.__version__,
-        "torchvision": __import__("torchvision").__version__,
+        # str() no es decorativo: torch.__version__ es un TorchVersion, y un
+        # checkpoint que lo contenga NO carga con weights_only=True (el unpickler
+        # seguro rechaza la clase). El paso 5 y prod/ dependen de esa guarda.
+        "torch": str(torch.__version__),
+        "torchvision": str(__import__("torchvision").__version__),
         "fecha": datetime.now().astimezone().isoformat(timespec="seconds"),
     }, DIR_CORRIDA / "mejor.pt")
     (DIR_CORRIDA / "history.json").write_text(json.dumps(historia, indent=2), encoding="utf-8")
