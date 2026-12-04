@@ -223,7 +223,7 @@ Convierte las skins en tensores y calcula la condición de cada una. **El split 
 
 | Atributo de la condición | Cómo se calcula |
 |---|---|
-| `is_slim` | Brazos de 3 px. Regla de partida: es *slim* si el bloque `x ∈ {54, 55}`, `y ∈ [20, 31]` del atlas (la parte que una skin con brazos finos no usa) tiene **alfa = 0 en todos sus píxeles**. **Verificarla a ojo** sobre unas 20 skins antes de fiarse |
+| `is_slim` | Brazos de 3 px. Regla: es *slim* si el bloque `x ∈ {54, 55}`, `y ∈ [20, 31]` del atlas (la parte que una skin con brazos finos no usa) tiene **todos sus píxeles por debajo del umbral de alfa** (`UMBRAL_ALFA_SLIM = 0,5` en escala 0–1). Con las skins reales el alfa es 0 o 255, así que equivale a «alfa = 0»; el umbral existe para que el paso 4 y la app midan lo generado —donde el alfa es continuo— con la **misma** función. **Verificarla a ojo** sobre unas 20 skins antes de fiarse |
 | `mean_r`, `mean_g`, `mean_b` | Color medio de toda la imagen **ponderado por alfa**, dividido por 255 para quedar en 0–1 |
 
 El paso 2 deja en `data/processed/` un archivo por split (`train.pt`, `val.pt`, `test.pt`) y un
@@ -233,8 +233,10 @@ nombres de los campos. El manifiesto guarda además la proporción de skins *sli
 histograma del color medio.
 
 Son tensores y **no** objetos `Dataset` pickleados: `torch.load` usa `weights_only=True` por defecto y
-un objeto arbitrario no carga sin bajar esa guarda. La función `cargar_split()` del paso 2 los lee y
-devuelve el `Dataset` armado (convierte a `float32` en 0–1).
+un objeto arbitrario no carga sin bajar esa guarda. La función `cargar_split()` los lee y devuelve el
+`Dataset` armado (convierte a `float32` en 0–1). Vive en `model_utils.py` y no en el script del paso 2,
+porque los pasos 3 y 4 también la necesitan y **un módulo que empieza con un número no es
+importable**.
 
 **No hay data augmentation** (ver la sección 3). **Respetar el split que sale del hash:** no mezclar
 particiones.
@@ -726,11 +728,15 @@ Hecho:
   recomendación. Va en `general/` y no en `pasos/` porque la etapa no tiene script ni corrida que
   documentar: ocupa el hueco de intro del documento general, así que el entregable de la etapa y la
   primera parte del documento vivo son el mismo texto.
+- **Los tres módulos compartidos de `dev/`:** `config.py` (rutas, parámetros, semillas, lectura de
+  variables de entorno y `imprimir_entorno()`), `skin_utils.py` (decodificar, canonicalizar, hashear,
+  condición, posprocesamiento y figuras; solo numpy y Pillow) y `model_utils.py` (el CVAE, la pérdida,
+  el `Dataset`, y generar / reconstruir / interpolar; todo lo que es torch). No llevan notebook: son
+  librerías, no pasos (ver la sección 5), y se documentan dentro del resumen de los pasos que los usan.
 
 Pendiente, en orden:
 
-1. `dev/config.py` y los módulos compartidos (`skin_utils.py`, `model_utils.py`).
-2. Los cinco scripts, cada uno con su notebook generado, su resumen y su evidencia.
-3. `prod/app.py`, `prod/utils.py` y `prod/README.md`, con su resumen de la etapa de la app.
-4. Deploy en Streamlit Cloud, con la URL en el README.
-5. Presentación final.
+1. Los cinco scripts, cada uno con su notebook generado, su resumen y su evidencia.
+2. `prod/app.py`, `prod/utils.py` y `prod/README.md`, con su resumen de la etapa de la app.
+3. Deploy en Streamlit Cloud, con la URL en el README.
+4. Presentación final.
