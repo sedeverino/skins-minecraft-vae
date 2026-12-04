@@ -1,0 +1,225 @@
+<h1>Paso 2 — Condiciones y tensores de entrenamiento</h1>
+<p class="subtitulo">De 30.000 PNG sueltos a los tres tensores que consume el entrenamiento, y el
+cálculo de la condición que le da el control al modelo: tipo de brazos y color medio, los dos
+derivados de la propia imagen.</p>
+
+<table class="ficha">
+  <tr><th>Script</th><td><code>dev/02_preprocess_and_dataset.py</code> · notebook <code>notebooks/02_preprocess_and_dataset.ipynb</code></td></tr>
+  <tr><th>Etapa</th><td>2 de 5 — creación del dataset en PyTorch (segundo de sus dos pasos)</td></tr>
+  <tr><th>Corrida</th><td>4 de diciembre de 2026, 11:37 (&minus;03:00) &mdash; ejecución del notebook · local, Windows 11, CPU (el paso no usa GPU)</td></tr>
+  <tr><th>Versiones</th><td>Python 3.12.1 · torch 2.5.1+cpu · numpy 2.5.5 · pillow 12.3.0 · matplotlib 3.9.3</td></tr>
+  <tr><th>Semilla</th><td>42</td></tr>
+  <tr><th>Duración</th><td>28 s (condición y tensores 19 s · escritura 8 s · validación 1 s)</td></tr>
+</table>
+
+<h2>Qué hace el paso y por qué</h2>
+
+<p>El paso 1 dejó skins; el entrenamiento necesita <strong>tensores</strong>. Y necesita algo que el
+paso 1 no produjo: la <strong>condición</strong>, que es lo que convierte un VAE en un VAE
+<em>condicional</em> y lo que le da el control a quien use la app.</p>
+
+<pre>c = [is_slim, mean_r, mean_g, mean_b]</pre>
+
+<p>Las dos partes salen de la propia imagen, sin etiquetas externas: el <strong>tipo de brazos</strong>
+de mirar si cierto bloque del atlas está vacío, y el <strong>color medio ponderado por alfa</strong>
+de promediar los píxeles. Que no haya etiquetas es la razón por la que este problema es abordable con
+un dataset de 20 millones de imágenes sin anotar.</p>
+
+<div class="nota">
+<p><strong>El split ya viene hecho</strong> y acá no se re-splitea. Sale del hash en el paso 1, y el
+paso 2 lo respeta leyendo el <code>manifest.csv</code> en lugar de recorrer carpetas. Elegir de nuevo
+las particiones acá rompería la garantía de que una skin cae siempre en la misma.</p>
+</div>
+
+<h2>Contrato</h2>
+
+<table>
+  <thead><tr><th>Dirección</th><th>Qué</th></tr></thead>
+  <tr><td>Lee</td><td><code>data/skins/&lt;split&gt;/&lt;id&gt;.png</code> — las skins canonicalizadas<br>
+      <code>data/skins/manifest.csv</code> — <code>id, sha256, split</code>, y es el <strong>orden autoritativo</strong></td></tr>
+  <tr><td>Escribe</td><td><code>data/processed/&lt;split&gt;.pt</code> — <code>imagenes, condiciones, ids, campos</code><br>
+      <code>data/processed/manifest.json</code> — parámetros, conteos, proporción slim e histogramas<br>
+      <code>data/processed/condiciones.png</code> — la figura de la distribución</td></tr>
+</table>
+
+<p>Parámetros por variable de entorno: <code>DIR_SKINS</code>, <code>DIR_PROCESSED</code> y
+<code>N_MAX</code> (tope de skins por split, para probar el paso en segundos). No pisa destinos.</p>
+
+<h3>Qué hay dentro de cada <code>.pt</code></h3>
+
+<table>
+  <thead><tr><th>Clave</th><th>Tipo</th><th>Qué es</th></tr></thead>
+  <tr><td><code>imagenes</code></td><td><span class="k">(N, 4, 64, 64)</span> <code>uint8</code></td><td>Las skins en orden CHW, que es lo que espera PyTorch</td></tr>
+  <tr><td><code>condiciones</code></td><td><span class="k">(N, 4)</span> <code>float32</code></td><td><code>[is_slim, mean_r, mean_g, mean_b]</code>, todo en 0–1</td></tr>
+  <tr><td><code>ids</code></td><td><code>list[str]</code></td><td>El <code>id</code> de cada skin, para poder volver al PNG</td></tr>
+  <tr><td><code>campos</code></td><td><code>list[str]</code></td><td>Los nombres de la condición, para no depender del orden implícito</td></tr>
+</table>
+
+<p>Son <strong>tipos simples</strong>, no un objeto <code>Dataset</code> pickleado:
+<code>torch.load</code> usa <code>weights_only=True</code> por defecto y un objeto arbitrario no carga
+sin bajar esa guarda, que es justo lo que no se quiere hacer en la app. Quien arma el
+<code>Dataset</code> es <code>cargar_split()</code>, en <code>dev/model_utils.py</code>, donde los
+pasos 3 y 4 también la encuentran.</p>
+
+<h2>Cómo se calcula la condición</h2>
+
+<table>
+  <thead><tr><th>Campo</th><th>Regla</th></tr></thead>
+  <tr><td><code>is_slim</code></td>
+      <td>1 si <strong>todo</strong> el bloque <code>x ∈ {54, 55}</code>, <code>y ∈ [20, 31]</code> del
+          atlas tiene alfa por debajo de 0,5. Es la columna que un brazo de 3 píxeles no usa.</td></tr>
+  <tr><td><code>mean_r</code>, <code>mean_g</code>, <code>mean_b</code></td>
+      <td>Color medio de la skin <strong>ponderado por alfa</strong>, en 0–1.</td></tr>
+</table>
+
+<p>El color se pondera por alfa porque <strong>la mitad del atlas suele estar vacía</strong>: un
+promedio plano mediría sobre todo cuánta transparencia tiene la skin, no de qué color es. En la
+corrida la opacidad media rondó el 45 %, así que la diferencia entre las dos cuentas es de más del
+doble.</p>
+
+<p>Las dos reglas viven en <code>dev/skin_utils.py</code> y son las <strong>mismas</strong> funciones
+con las que el paso 4 mide lo generado y con las que la app posprocesa. Esa unicidad no es prolijidad:
+si la regla que etiqueta el entrenamiento y la que mide el resultado se separaran, las métricas de
+fidelidad del paso 4 dejarían de medir lo que dicen medir.</p>
+
+<div class="aviso">
+<p><strong>No hay data augmentation</strong>, y es una decisión, no un olvido. Un espejado o una
+rotación del atlas <em>no produce una skin válida</em>: cada región tiene un significado fijo —cabeza,
+torso, brazo derecho, pierna izquierda— y espejar la imagen mezcla las caras entre sí. Las
+transformaciones que sí serían válidas (permutar brazos, recolorear) son trabajo de otro orden y no se
+justifican con 24.000 ejemplos de entrenamiento.</p>
+</div>
+
+<h2>Decisiones y alternativas descartadas</h2>
+
+<table>
+  <thead><tr><th>Decisión</th><th>Alternativa descartada</th><th>Por qué</th></tr></thead>
+  <tr><td>Imágenes en <code>uint8</code>, conversión a 0–1 por item</td>
+      <td>Guardar ya en <code>float32</code></td>
+      <td>Una skin son 4×64×64 = 16 KiB en <code>uint8</code>: train entero son 375 MiB, contra 1,5 GiB
+          en <code>float32</code>. En Colab esa diferencia es real, y dividir por 255 es barato al
+          lado del forward.</td></tr>
+  <tr><td>Orden del <code>manifest.csv</code> (por <code>sha256</code>)</td>
+      <td>Recorrer la carpeta con <code>glob</code></td>
+      <td>El orden en que el sistema de archivos lista una carpeta no está garantizado. Con el
+          manifiesto, la fila <em>i</em> del tensor es siempre la misma skin.</td></tr>
+  <tr><td>Un <code>.pt</code> por split</td>
+      <td>Un único archivo con los tres</td>
+      <td>El paso 3 no toca prueba nunca: tenerlo en otro archivo hace que usarlo por error sea un
+          acto deliberado y no un descuido de indexado.</td></tr>
+  <tr><td>Verificar el split otra vez acá</td>
+      <td>Confiar en que el paso 1 ya lo validó</td>
+      <td>Es el contrato entre los dos pasos y cuesta milisegundos. Detecta un
+          <code>data/skins/</code> editado a mano o mezclado entre corridas.</td></tr>
+</table>
+
+<h2>Resultados de la corrida</h2>
+
+<div class="nota">
+<p><strong>El paso se corrió dos veces y dio lo mismo.</strong> Como script y como notebook —esta
+última es la que documenta la evidencia—. El <code>manifest.json</code> coincide en parámetros,
+entrada, salida, condición y validación; solo cambia la marca de tiempo. Es el mismo resultado que en
+el paso 1: el pipeline es reproducible en los hechos, no solo por diseño.</p>
+</div>
+
+<h3>Tensores producidos</h3>
+
+<table>
+  <thead><tr><th>Split</th><th>Skins</th><th><code>imagenes</code></th><th>Archivo</th></tr></thead>
+  <tr><td><code>train</code></td><td>24.043</td><td>(24043, 4, 64, 64) <code>uint8</code></td><td>377,1 MB</td></tr>
+  <tr><td><code>val</code></td><td>2.970</td><td>(2970, 4, 64, 64) <code>uint8</code></td><td>46,6 MB</td></tr>
+  <tr><td><code>test</code></td><td>2.987</td><td>(2987, 4, 64, 64) <code>uint8</code></td><td>46,8 MB</td></tr>
+  <tr><td><strong>Total</strong></td><td><span class="k">30.000</span></td><td></td><td><strong>471 MB</strong></td></tr>
+</table>
+
+<h3>Distribución de la condición</h3>
+
+<table>
+  <thead><tr><th>Split</th><th>Skins <em>slim</em></th><th>% <em>slim</em></th><th>Color medio (media ± desvío, 0–1)</th></tr></thead>
+  <tr><td><code>train</code></td><td>8.342</td><td>34,70 %</td><td>r 0,460 ± 0,224 · g 0,410 ± 0,210 · b 0,381 ± 0,211</td></tr>
+  <tr><td><code>val</code></td><td>1.042</td><td>35,08 %</td><td>r 0,450 ± 0,218 · g 0,399 ± 0,203 · b 0,373 ± 0,206</td></tr>
+  <tr><td><code>test</code></td><td>1.036</td><td>34,68 %</td><td>r 0,456 ± 0,223 · g 0,403 ± 0,208 · b 0,377 ± 0,211</td></tr>
+  <tr><td><strong>Global</strong></td><td><strong>10.420</strong></td><td><strong>34,73 %</strong></td><td></td></tr>
+</table>
+
+<p><strong>Las tres particiones dan la misma proporción de <em>slim</em></strong> —34,70 / 35,08 /
+34,68 %— y coincide con el 34,73 % que ya había medido el paso 1. Como el reparto sale del hash, que
+no sabe nada de la condición, esa coincidencia es exactamente la señal de que no se mezcló nada entre
+particiones. Y el balance de clases alcanza de sobra: hay <strong>10.420 skins <em>slim</em></strong>
+para aprender de, así que no se justifica rebalancear.</p>
+
+<p><strong>El color medio está sesgado al cálido</strong> en los tres canales (r &gt; g &gt; b, de
+forma consistente entre splits). Era previsible —las skins son mayormente tonos de piel, marrones y
+grises— pero conviene dejarlo escrito: el modelo va a tender a generar cálido cuando no se le pida
+otra cosa, y eso es algo que mirar en la evaluación del paso 4.</p>
+
+<figure>
+  <img src="../../data/processed/condiciones.png" alt="Distribución de la condición">
+  <figcaption>Izquierda: el color medio por canal, con el pico de R desplazado a la derecha.
+    Centro: la proporción de <em>slim</em>, igual en los tres splits. Derecha: el color medio de 512
+    skins de train ordenado por luminancia — es lo que hace concreto que condicionar por color sirva,
+    porque la franja cubre de negro a blanco pasando por tonos variados. Si fuera de un solo tono, no
+    habría nada que controlar.</figcaption>
+</figure>
+
+<p>La figura resume <strong>estadística de la condición</strong>, no skins: el proyecto no publica
+volcados del dataset, y el color medio es un píxel de información por skin.</p>
+
+<h3>La vuelta completa</h3>
+
+<table>
+  <thead><tr><th>Split</th><th>Skins releídas</th><th><code>is_slim</code></th><th>Color medio</th></tr></thead>
+  <tr><td><code>train</code></td><td>501</td><td>exacto</td><td>máx |Δ| = 3,0 · 10⁻⁵</td></tr>
+  <tr><td><code>val</code></td><td>594</td><td>exacto</td><td>máx |Δ| = 1,7 · 10⁻⁵</td></tr>
+  <tr><td><code>test</code></td><td>598</td><td>exacto</td><td>máx |Δ| = 1,9 · 10⁻⁵</td></tr>
+</table>
+
+<p>Sobre 1.693 skins releídas con <code>cargar_split()</code> y vueltas a medir desde el tensor, el
+tipo de brazos coincide en <strong>todas</strong> y el color medio queda tres órdenes de magnitud por
+debajo de la tolerancia.</p>
+
+
+<h2>Verificaciones y errores conocidos</h2>
+
+<p>El criterio de éxito es el código de salida. Lo que el script comprueba y hace fallar:</p>
+
+<ul>
+  <li><strong>El manifiesto del paso 1 es coherente:</strong> 30.000 hashes únicos, ninguno en dos
+      particiones, y la partición de cada skin es la que le toca por su hash.</li>
+  <li><strong>Formas y tipos:</strong> <code>uint8</code> en <span class="k">(N, 4, 64, 64)</span>,
+      <code>float32</code> en <span class="k">(N, 4)</span>, <code>is_slim</code> solo 0 o 1, color
+      medio dentro de 0–1, y el item del <code>Dataset</code> en <code>float32</code> 0–1.</li>
+  <li><strong>La vuelta completa</strong>, que es la que importa: se relee cada <code>.pt</code> con
+      <code>cargar_split()</code> —la función que van a usar los pasos 3 y 4— y se <em>recalcula la
+      condición desde el tensor releído</em>. Si la conversión HWC → CHW estuviera invertida, o el
+      alfa hubiera quedado en otro canal, este chequeo lo ve y ningún otro.</li>
+  <li><strong>El <code>DataLoader</code> entrega un batch</strong> de la forma que espera el paso 3.</li>
+  <li><strong>La proporción de <em>slim</em> es parecida en los tres splits</strong>, con tolerancia de
+      tres desvíos de la binomial.</li>
+</ul>
+
+<div class="nota">
+<p><strong>Por qué el color medio no se compara por igualdad exacta.</strong> El primer intento exigía
+que la condición recalculada coincidiera bit a bit, y falló por 2·10⁻⁵. No era un error del pipeline:
+el color medio es una suma de 4.096 términos en <code>float32</code>, y <code>numpy.sum</code> suma
+por pares en un orden que <strong>depende del layout de memoria</strong>. El array que sale del PNG y
+el que vuelve del tensor tienen los mismos bytes pero distintos <em>strides</em>, así que acumulan el
+error en otro orden. La verificación quedó partida en dos: <code>is_slim</code> es booleano y tiene
+que dar <strong>exacto</strong>; el color se compara con tolerancia de 10⁻⁴, que son 0,03 de un nivel
+de 0–255.</p>
+</div>
+
+<h3>Limitaciones declaradas</h3>
+
+<ul>
+  <li><strong><code>is_slim</code> es heurística</strong> (ver el resumen del paso 1): acierta en el
+      98 % contra las otras regiones del atlas, y una skin sin brazo dibujado se cuenta como
+      <em>slim</em>. El error es consistente entre el etiquetado y la medición, que es lo que
+      importa.</li>
+  <li><strong>El color medio es un resumen muy grueso.</strong> Una skin con camisa roja y pantalón
+      azul tiene el mismo color medio que una violeta uniforme. La condición da control sobre el tono
+      general, no sobre la paleta.</li>
+  <li><strong>Los tensores pesan 471 MB</strong> y no se versionan. En Colab conviene persistir
+      <code>data/processed/</code> en Drive para no rehacer los pasos 1 y 2 cuando se cae el
+      runtime.</li>
+</ul>
