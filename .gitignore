@@ -1,0 +1,28 @@
+# Todo lo que genera el pipeline: crudos, skins, tensores, checkpoints y resultados.
+# Se regenera corriendo los pasos 1 a 4 (ver AGENTS.md, seccion 3).
+data/
+*.parquet
+*.pt
+
+# Material de la catedra: se usa en local, no se republica.
+docs/Trabajo Práctico Integrador*.pdf
+docs/consigna/
+
+# El HTML de la evidencia es un intermedio generado y pesado: al repo entra solo su PDF.
+docs/corridas/*.html
+# El documento general se ensambla: su HTML es generado.
+docs/docGeneral_*.html
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.ipynb_checkpoints/
+
+# Entornos y editores
+.env
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
