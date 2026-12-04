@@ -28,3 +28,7 @@ venv/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Los .ipynb ejecutados en la nube son la corrida de entrega: no viajan en el repo
+# (AGENTS.md, seccion 5). Se usan en local para imprimir la evidencia.
+notebooks/paso */
