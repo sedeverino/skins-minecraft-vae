@@ -1,0 +1,18 @@
+# Normaliza los finales de linea: el grupo trabaja en Windows y en Linux, y sin esto
+# cada clon reescribe archivos enteros y los diffs quedan ilegibles. En el repo todo
+# va con LF; en el working copy, git pone lo que corresponda.
+* text=auto eol=lf
+
+# Binarios: los unicos que entran al repo son el modelo exportado y los PDF de docs/.
+*.pdf   -text
+*.png   -text
+*.pth   -text
+*.pt    -text
+*.parquet -text
+
+# Filtro de nbstripout: deja los notebooks sin outputs en lo que guarda git, sin tocar
+# el archivo en disco. Hace falta instalarlo una vez por clon (AGENTS.md, seccion 5):
+#   nbstripout --install --attributes .gitattributes
+*.ipynb filter=nbstripout
+*.zpln filter=nbstripout
+*.ipynb diff=ipynb

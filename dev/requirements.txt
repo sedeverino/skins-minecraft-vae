@@ -1,0 +1,42 @@
+# Dependencias del pipeline de desarrollo (pasos 1 a 5). Python 3.11 o 3.12.
+#
+#   cd dev
+#   pip install -r requirements.txt
+#
+# Los pines salen del entorno local donde se desarrolla. Cuando el pipeline corra
+# completo de punta a punta hay que volver a congelarlos desde ese entorno
+# (AGENTS.md, seccion 3). Un solo pin por dependencia en todo el repo: si se bumpea
+# uno aca, bumpear el mismo en prod/requirements.txt.
+#
+# torch y torchvision van en version CPU: los pasos 1, 2, 4 y 5 no usan GPU, y el
+# paso 3 corre en Colab, que ya trae un torch compilado contra su CUDA. En Colab
+# NO se instalan estos pines: solo lo que falte (AGENTS.md, seccion 5).
+--extra-index-url https://download.pytorch.org/whl/cpu
+
+# Modelo: encoder ResNet18 preentrenada + decoder propio
+torch==2.5.1+cpu
+torchvision==0.20.1+cpu
+
+# Descarga del shard de Hugging Face, decodificacion de los PNG y armado de tensores
+huggingface_hub==2.3.0
+pyarrow==26.0.1
+pillow==12.3.0
+numpy==2.5.5
+
+# Metricas (accuracy, macro F1, MCC, precision, recall) y figuras del paso 4
+scikit-learn==1.6.0
+matplotlib==3.9.3
+
+# Notebooks: generarlos desde los .py, ejecutarlos, exportar la evidencia y
+# commitearlos limpios. jupyter-core es lo que provee el comando `jupyter`;
+# no hace falta el metapaquete `jupyter`, que arrastra jupyterlab y notebook
+# y aca nunca se abre un notebook a mano.
+jupytext==1.19.7
+ipykernel==7.4.0
+jupyter-core==5.9.1
+nbconvert==7.17.2
+nbstripout==0.9.2
+
+# La app, para poder probarla en local antes de desplegar.
+# Mismo pin que prod/requirements.txt.
+streamlit==1.68.0

@@ -1,0 +1,19 @@
+# Dependencias de la app de Streamlit. Es lo unico que necesita el deploy.
+#
+#   pip install -r prod/requirements.txt
+#   streamlit run prod/app.py
+#
+# PROVISORIO: los pines de torch y torchvision tienen que ser los que guardo el
+# checkpoint --el paso 3 escribe torch.__version__ y torchvision.__version__ dentro
+# del modelo, y ese es el pin autoritativo--, no los del entorno local. Mientras no
+# exista el primer checkpoint quedan los de dev/requirements.txt (AGENTS.md, sec. 3).
+#
+# torch en version CPU: Streamlit Cloud no tiene GPU. No meter aca la rueda CUDA.
+# Elegir Python 3.11 o 3.12 al desplegar: Streamlit no soporta 3.10 desde la 1.66.
+--extra-index-url https://download.pytorch.org/whl/cpu
+
+streamlit==1.68.0
+torch==2.5.1+cpu
+torchvision==0.20.1+cpu
+pillow==12.3.0
+numpy==2.5.5
