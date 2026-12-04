@@ -93,9 +93,13 @@ def absolutizar(html: str, base: Path) -> str:
 
 
 def etiqueta_de_paso(nombre: str) -> str:
-    """'03_train' -> 'Paso 3'. Sin prefijo numerico devuelve cadena vacia."""
+    """'03_train' -> 'Paso 3'. Sin prefijo numerico devuelve cadena vacia.
+
+    Los numeros 00 y 99 no son pasos: son los huecos de intro y cierre de
+    docs/general/, y una cinta que dijera "Paso 0" seria mentira.
+    """
     m = re.match(r"^(\d+)_", nombre)
-    if not m:
+    if not m or m.group(1) in ("00", "99"):
         return ""
     return "Paso %d" % int(m.group(1))
 
@@ -126,6 +130,11 @@ def imprimir(html: str, destino: Path) -> None:
             "--no-sandbox",
             "--no-pdf-header-footer",
             "--virtual-time-budget=5000",
+            # Perfil propio y descartable. Sin esto, si el navegador ya esta abierto
+            # --el caso normal mientras se escribe la documentacion-- el proceso
+            # headless espera para siempre el lock del perfil por defecto y no
+            # imprime nada.
+            "--user-data-dir=%s" % (Path(tmp) / "perfil"),
             "--print-to-pdf=%s" % destino,
             fuente.as_uri(),
         ]
