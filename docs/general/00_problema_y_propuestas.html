@@ -1,0 +1,251 @@
+<h1>Problema, dataset y aplicación: tres propuestas</h1>
+<p class="subtitulo">Entregable de la etapa 1. Se presentan tres opciones de trabajo para que la
+cátedra elija una, con el problema que resuelve cada una, el dataset del que parte, el modelo
+preentrenado que ajusta y la aplicación que expone el resultado.</p>
+
+<table class="ficha">
+  <tr><th>Materia</th><td>Redes Neuronales Profundas — Ing. en Sistemas de Información — UTN FRM</td></tr>
+  <tr><th>Etapa</th><td>1 de 5 — elección del dataset y definición de la aplicación</td></tr>
+  <tr><th>Fecha</th><td>diciembre de 2026</td></tr>
+  <tr><th>Repositorio</th><td>github.com/sedeverino/skins-minecraft-vae</td></tr>
+  <tr><th>Recomendada</th><td>Opción A — CVAE de skins de Minecraft</td></tr>
+</table>
+
+<h2>El problema que buscamos y por qué</h2>
+
+<p>La cátedra pide una red que ajuste (<em>fine-tuning</em>) un modelo preentrenado, entrenada en
+PyTorch sobre un dataset público, y una interfaz web que la use. Ese enunciado deja abierta la
+pregunta interesante: <strong>qué problema vale la pena resolver con ella</strong>. Las tres opciones
+que siguen comparten el requisito técnico —las tres ajustan una <strong>ResNet18 preentrenada en
+ImageNet</strong>— y se diferencian en qué le pedimos al modelo y en qué tan útil es la app que
+queda al final.</p>
+
+<p>Buscamos tres cosas en la elección. Primero, que el componente inteligente <strong>haga algo que
+se pueda ver</strong>: una app en la que se aprieta un botón y aparece un resultado concreto es mucho
+mejor para defender un trabajo que una que devuelve un número. Segundo, que el dataset sea
+<strong>público, accesible sin credenciales y chico de manejar</strong>, porque el entrenamiento va
+a correr en la GPU gratuita de Google Colab, cuya sesión se cae y se lleva el disco. Tercero, que el
+problema permita <strong>medir el resultado</strong>, y no solamente mirarlo: si no hay métrica, no
+hay forma de justificar por qué un modelo es mejor que otro.</p>
+
+<div class="nota">
+<p>Las tres opciones cumplen el requisito de <em>fine-tuning</em>: en ninguna se usa el modelo
+preentrenado tal como viene. En las opciones A y B la ResNet18 trabaja como <strong>encoder</strong>
+de un autoencoder variacional, con la primera convolución adaptada a la entrada; en la C, como
+<strong>clasificador</strong> con la última capa reemplazada.</p>
+</div>
+
+<h2>Opción A — Generador de skins de Minecraft con un VAE condicional</h2>
+
+<p>Una <em>skin</em> de Minecraft es la textura que define cómo se ve un personaje: una imagen de
+<span class="k">64x64</span> píxeles RGBA en la que cada región tiene un significado fijo —cabeza,
+torso, brazo derecho, pierna izquierda— y donde la transparencia también es información, porque
+indica qué partes del atlas se usan. Hacerse una skin a mano es trabajo de pixel art, píxel por
+píxel, y es exactamente el tipo de tarea donde un modelo generativo ayuda: <strong>producir skins
+nuevas y plausibles, y dejar que quien las usa controle lo que se genera</strong>.</p>
+
+<p>La propuesta es un <strong>autoencoder variacional condicional (CVAE)</strong>. Aprende a
+comprimir las skins en un espacio latente de 128 dimensiones y a reconstruirlas desde ahí; la
+<strong>condición</strong> es lo que da el control:</p>
+
+<pre>c = [is_slim, color medio R, color medio G, color medio B]</pre>
+
+<p>Es decir, el <strong>tipo de brazos</strong> (<em>classic</em> de 4 píxeles de ancho o
+<em>slim</em> de 3) y el <strong>color medio</strong> de la skin. Las dos se calculan desde la propia
+imagen, sin etiquetas externas: el tipo de brazos sale de mirar si cierto bloque del atlas está
+enteramente transparente, y el color medio es el promedio de los píxeles ponderado por su
+transparencia. El encoder es la ResNet18 preentrenada con su primera convolución extendida a 4
+canales para que lea el alfa; el decoder es propio, a base de convoluciones transpuestas.</p>
+
+<h3>Dataset</h3>
+
+<p><a href="https://huggingface.co/datasets/javi22/minecraft-skins">javi22/minecraft-skins</a>, en
+Hugging Face: <span class="k">19.973.824</span> skins repartidas en 80 archivos parquet de 250.000
+filas cada uno, 32,2 GB en total, con las columnas <code>id</code>, <code>image</code> (los bytes del
+PNG), <code>width</code>, <code>height</code> y <code>type</code>. Nos quedamos solo con las de
+<code>type == "64x64"</code>, el formato moderno, que son 17.001.398.</p>
+
+<p><strong>No hace falta bajarlo entero.</strong> Se descarga <strong>un único archivo parquet</strong>
+(≈ 400 MB) y de sus 250.000 filas se extrae la muestra de trabajo: <strong>30.000 skins
+únicas</strong>, deduplicadas por el hash SHA-256 de sus píxeles, con una partición 80 / 10 / 10
+decidida también por el hash —de modo que la misma skin cae siempre en la misma partición, sin
+depender del orden de las filas ni de una semilla—.</p>
+
+<p>Verificamos que el repositorio <strong>se puede leer sin iniciar sesión</strong> (no está
+restringido ni requiere aceptar condiciones) y anotamos su revisión,
+<code>19cea14de97db2af4a72241d08c70823340dd525</code>, para poder volver exactamente a esta versión
+del dataset. Los 80 archivos se llaman <code>data/skins-00000.parquet</code> hasta
+<code>data/skins-00079.parquet</code>.</p>
+
+<div class="aviso">
+<p>La licencia figura como <code>other</code> y remite a la del dataset del que proviene
+(<code>nyuuzyou/Minecraft-Skins-20M</code>), con fines de investigación y educación. Las skins son
+contenido creado por jugadores. En consecuencia <strong>no republicamos el subconjunto</strong>: no
+entra al repositorio ni se sube a ningún lado, y se regenera corriendo el código. Lo que mostramos
+en el informe y en la presentación son <strong>skins generadas por el modelo</strong>, no volcados
+del dataset.</p>
+</div>
+
+<h3>Aplicación</h3>
+
+<p>Una app en Streamlit con tres funciones:</p>
+
+<ul>
+  <li><strong>Generar.</strong> Se elige el tipo de brazos y el color medio con un selector, más una
+  semilla y cuántas skins se quieren, y el modelo devuelve una grilla de skins nuevas.</li>
+  <li><strong>Interpolar.</strong> Dadas dos skins de partida, muestra la secuencia que resulta de
+  recorrer el espacio latente de una a la otra.</li>
+  <li><strong>Subir una skin.</strong> Se sube un PNG de 64x64, el modelo lo codifica y permite
+  <strong>cambiarle la condición</strong> —pasarla a <em>slim</em>, recolorearla— conservando su
+  latente, es decir, manteniendo su identidad.</li>
+</ul>
+
+<p>Cada resultado se muestra ampliado sin suavizado, para que el pixel art se vea como es, y se
+puede <strong>descargar como el PNG real de 64x64</strong>: un archivo que se carga en el juego y
+funciona. Eso último es lo que nos convence de esta opción —el entregable no es una demo, es una
+herramienta que produce algo usable—.</p>
+
+<h3>Cómo se mide</h3>
+
+<p>Un VAE no clasifica, así que las cinco métricas de clasificación que pide la cátedra se aplican a
+algo que sí es binario y verificable: <strong>si el modelo obedece la condición</strong>. Se generan
+unas 2.000 skins pidiendo la mitad <em>classic</em> y la mitad <em>slim</em>, se detecta el tipo de
+brazos de lo generado con la misma regla de siempre y se compara con lo pedido, calculando
+<strong>accuracy, macro F1, MCC, precision y recall</strong>. A eso se suman las métricas propias de
+un VAE —error de reconstrucción, divergencia KL, unidades latentes activas— y el error del color
+medio pedido contra el obtenido.</p>
+
+<h3>Dificultad y riesgos</h3>
+
+<table>
+  <thead><tr><th style="width:34%">Riesgo</th><th>Cómo lo mitigamos</th></tr></thead>
+  <tbody>
+    <tr><td><strong>Borrosidad.</strong> Los VAE tienden a suavizar, y en pixel art eso se nota mucho</td><td>Peso bajo del término KL, más dimensiones latentes, probar error absoluto en lugar de cuadrático, y binarizar la transparencia al generar</td></tr>
+    <tr><td><strong>Colapso del posterior:</strong> el KL cae a cero y el latente deja de usarse</td><td>Calentamiento gradual del peso del KL y vigilar la cantidad de unidades activas en cada corrida</td></tr>
+    <tr><td><strong>Condición poco obedecida</strong></td><td>Es justamente lo que miden las cinco métricas de clasificación: si sale mal, se ve</td></tr>
+    <tr><td><strong>Duplicados casi exactos</strong> entre particiones: el hash elimina los idénticos, no una skin con un retoque</td><td>No tiene solución limpia con este dataset. Lo declaramos como limitación</td></tr>
+    <tr><td><strong>Sesgo del dataset:</strong> las skins de la comunidad se concentran en ciertos estilos</td><td>Lo documentamos y lo mostramos en la exploración del dataset</td></tr>
+    <tr><td><strong>La regla del tipo de brazos es heurística</strong> y puede fallar en skins raras</td><td>Revisarla a ojo sobre una muestra antes de confiar en ella</td></tr>
+  </tbody>
+</table>
+
+<p><strong>Dificultad: media.</strong> El dataset es grande pero se usa una fracción; el modelo es
+una arquitectura conocida; lo que puede costar es la calidad visual del resultado.</p>
+
+<h2>Opción B — Detección de anomalías con un VAE sobre Fashion-MNIST</h2>
+
+<p>El mismo tipo de modelo aplicado a un problema distinto: entrenar un autoencoder variacional
+<strong>solo con imágenes de prendas consideradas normales</strong> y usar su error de reconstrucción
+como señal de anomalía. Si el modelo nunca vio botines, reconstruye mal un botín, y ese error alto es
+la detección. Es el esquema clásico de control de calidad industrial: se entrena con lo que está
+bien, y lo que no encaja salta.</p>
+
+<p><strong>Dataset:</strong> <code>Fashion-MNIST</code>, 70.000 imágenes de 28x28 en escala de
+grises repartidas en 10 clases de prendas, con 60.000 de entrenamiento y 10.000 de prueba. Se baja
+con una línea de <code>torchvision.datasets</code>, sin autenticación ni descargas manuales. Se
+entrena con nueve clases y la décima se reserva como anomalía.</p>
+
+<p><strong>Aplicación:</strong> subir una imagen y recibir un veredicto —normal o anómala— junto con
+el error de reconstrucción, la reconstrucción misma y un mapa de en qué píxeles falló. El umbral de
+decisión se puede mover con un control para ver cómo se mueven precision y recall.</p>
+
+<p><strong>Cómo se mide:</strong> acá las cinco métricas caen naturalmente, porque la decisión
+normal/anómala es binaria. Accuracy, macro F1, MCC, precision y recall sobre el conjunto de prueba,
+más la curva de error de reconstrucción según el umbral.</p>
+
+<p><strong>Dificultad: baja.</strong> Es la opción de bajo riesgo: el dataset es minúsculo, entra en
+memoria, y el entrenamiento tarda minutos. Sus riesgos son de otro tipo: las imágenes son de 28x28 en
+escala de grises y hay que <strong>agrandarlas y adaptar la primera convolución</strong> para que una
+ResNet18 pensada para fotos de 224x224 en color les saque algo —el aporte del preentrenamiento sobre
+ImageNet es dudoso en imágenes tan chicas y tan distintas, lo que debilita el sentido del
+<em>fine-tuning</em>—. Y como entregable es el más pobre de los tres: la app devuelve un número, no
+algo que alguien quiera usar.</p>
+
+<h2>Opción C — Clasificador de género musical con GTZAN</h2>
+
+<p>La opción más convencional: convertir fragmentos de audio en <strong>espectrogramas mel</strong>
+—imágenes donde el eje horizontal es el tiempo, el vertical la frecuencia y el color la energía— y
+ajustar una ResNet18 para clasificarlos en diez géneros. Es un problema de clasificación de imágenes
+disfrazado, y por eso el preentrenamiento en ImageNet sí aporta.</p>
+
+<p><strong>Dataset:</strong> <code>GTZAN</code>, 1.000 fragmentos de 30 segundos repartidos en 10
+géneros, 100 por género.</p>
+
+<p><strong>Aplicación:</strong> subir un archivo de audio y ver el género predicho con las
+probabilidades de cada clase, junto con el espectrograma que el modelo efectivamente miró.</p>
+
+<p><strong>Cómo se mide:</strong> es el caso donde las métricas pedidas se aplican sin ninguna
+torsión —accuracy, macro F1, MCC, precision y recall sobre diez clases, más la matriz de
+confusión—.</p>
+
+<p><strong>Dificultad: media</strong>, y la que más riesgos trae. GTZAN es un dataset viejo y con
+defectos documentados: tiene fragmentos repetidos, etiquetas mal puestas, clips distorsionados y al
+menos un archivo corrupto, y es <strong>chico</strong> —1.000 ejemplos para diez clases—, lo que
+invita al sobreajuste. A eso se suma que ya tuvimos problemas de acceso con una de sus copias en
+Hugging Face, que devolvió <code>401</code> sin credenciales, de modo que habría que confirmar de
+dónde bajarlo. Y aparece una capa técnica extra que las otras dos opciones no tienen: el
+preprocesamiento de audio, con sus decisiones propias —tamaño de ventana, cantidad de bandas mel,
+normalización— que hay que justificar.</p>
+
+<h2>Comparación y opción recomendada</h2>
+
+<table>
+  <thead>
+    <tr><th style="width:19%"></th><th>A — Skins (CVAE)</th><th>B — Anomalías (VAE)</th><th>C — Géneros (clasificador)</th></tr>
+  </thead>
+  <tbody>
+    <tr><th>Tarea</th><td>Generación condicional</td><td>Detección de anomalías</td><td>Clasificación en 10 clases</td></tr>
+    <tr><th>Rol de la ResNet18</th><td>Encoder, <code>conv1</code> a 4 canales</td><td>Encoder, entrada agrandada</td><td>Clasificador, última capa nueva</td></tr>
+    <tr><th>Dataset</th><td>30.000 de 20 M, un parquet de 400 MB</td><td>70.000 imágenes, ≈ 30 MB</td><td>1.000 clips de 30 s</td></tr>
+    <tr><th>Acceso</th><td>Verificado, sin login</td><td>Trivial, vía torchvision</td><td>A confirmar (una copia da 401)</td></tr>
+    <tr><th>Las 5 métricas</th><td>Sobre la fidelidad a la condición</td><td>Directas (binario)</td><td>Directas (10 clases)</td></tr>
+    <tr><th>Qué da la app</th><td>Un PNG que funciona en el juego</td><td>Un veredicto y un número</td><td>Un género y sus probabilidades</td></tr>
+    <tr><th>Dificultad</th><td>Media</td><td>Baja</td><td>Media</td></tr>
+    <tr><th>Riesgo principal</th><td>Resultados borrosos</td><td>El preentrenamiento aporta poco</td><td>Defectos del dataset y sobreajuste</td></tr>
+  </tbody>
+</table>
+
+<p>Recomendamos la <strong>opción A</strong>. Las tres cumplen la consigna, pero A es la que mejor
+responde a los tres criterios del principio. Es la única cuyo resultado <strong>se usa</strong> y no
+solo se informa: la skin que sale de la app se carga en el juego, y eso hace que la demo en vivo de
+la presentación se defienda sola. Su dataset es el más sólido de los tres —público, verificado,
+accesible sin credenciales, y tan grande que el problema es elegir qué parte usar, no conseguir
+datos—. El preentrenamiento tiene sentido real, porque las skins son imágenes naturales de 64x64 en
+color donde las características aprendidas en ImageNet sirven, y porque podemos
+<strong>demostrarlo</strong>: entrenar la misma arquitectura con el encoder sin preentrenar sirve de
+referencia y muestra cuánto aporta el ajuste.</p>
+
+<p>Es también la opción más exigente de las tres en lo conceptual, y lo contamos como una ventaja:
+obliga a entender qué es un espacio latente, por qué un VAE necesita el término KL y qué significa
+condicionar un generador. La opción B queda como <strong>plan de retirada</strong>: comparte el tipo
+de modelo y buena parte del código, así que si A se complicara más allá de lo previsto, el cambio no
+empieza de cero.</p>
+
+<div class="aviso">
+<p>Queda una verificación pendiente de esta etapa, que depende de tener skins en disco y se cierra
+con el primer paso del código: <strong>revisar a ojo, sobre unas veinte skins, que la regla que
+distingue brazos <em>classic</em> de <em>slim</em> las clasifica bien</strong>. Es una heurística
+sobre la transparencia de un bloque del atlas, y de ella dependen tanto la condición del modelo como
+las cinco métricas de clasificación: si estuviera mal, estaríamos midiendo otra cosa.</p>
+</div>
+
+<h2>Cómo sigue</h2>
+
+<p>El trabajo está organizado en cinco etapas, cada una con su entregable, y se avanza por etapa
+terminada. El código vive en un repositorio público, dividido en el pipeline de desarrollo, la app
+desplegable y la documentación.</p>
+
+<table>
+  <thead><tr><th style="width:8%">Etapa</th><th style="width:34%">Foco</th><th>Entregable</th></tr></thead>
+  <tbody>
+    <tr><td>1</td><td>Elección del dataset y definición de la app</td><td>Este documento</td></tr>
+    <tr><td>2</td><td>Dataset en PyTorch y preprocesamiento</td><td>Notebooks de descarga y preparación, más los datos listos para entrenar</td></tr>
+    <tr><td>3</td><td>Entrenamiento y selección del mejor modelo</td><td>Notebooks de entrenamiento y evaluación, más el modelo entrenado</td></tr>
+    <tr><td>4</td><td>Interfaz y despliegue</td><td>Repositorio completo y la app publicada, con su URL</td></tr>
+    <tr><td>5</td><td>Presentación final</td><td>Presentación de 15 minutos con demo en vivo</td></tr>
+  </tbody>
+</table>
+
+<p>El entrenamiento corre en la GPU gratuita de Google Colab, abriendo los notebooks directamente
+desde el repositorio. La app se despliega en Streamlit Community Cloud, que es gratuito, y el único
+puente entre el desarrollo y la app es el archivo del modelo exportado.</p>
