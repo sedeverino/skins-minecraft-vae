@@ -116,11 +116,15 @@ Notas sobre las decisiones:
   del entorno donde el pipeline corrió bien, y se escriben en `dev/requirements.txt` y
   `prod/requirements.txt`.
 
-> **A verificar al implementar el paso 1**, y anotar el resultado en el manifiesto:
-> (1) que el repo siga siendo accesible sin iniciar sesión (si devolviera `401`, como pasó con
-> `confit/gtzan` en otro proyecto, cambiar de repo); (2) los nombres de los archivos parquet de
-> `data/`; (3) la regla de detección de `is_slim` (ver el paso 2) revisándola a ojo sobre unas 20
-> skins.
+> **Verificado el 3-dic-2026** contra la API de Hugging Face, y a reconfirmar si el paso 1 falla:
+> el repo se lee **sin iniciar sesión** (no está `gated` ni privado, no devuelve `401` como pasó con
+> `confit/gtzan` en otro proyecto), la `revision` es
+> `19cea14de97db2af4a72241d08c70823340dd525`, y los 80 parquets se llaman
+> `data/skins-00000.parquet` hasta `data/skins-00079.parquet`.
+>
+> **Queda a verificar al implementar el paso 1**, y anotar el resultado en el manifiesto: la regla de
+> detección de `is_slim` (ver el paso 2), revisándola a ojo sobre unas 20 skins. Necesita skins en
+> disco, así que no se pudo cerrar en la etapa 1.
 
 ### Restricción: `data/` no se versiona
 
@@ -717,13 +721,16 @@ Hecho:
 - Repositorio: `.gitignore`, `.gitattributes` con el filtro de `nbstripout`, `dev/requirements.txt`
   y `prod/requirements.txt` provisorio. El kernel `skins-cvae` se registra por máquina, no se
   versiona (ver la sección 5).
+- `README.md`, con el objetivo del proyecto y la estructura de las carpetas.
+- **Etapa 1 entregada:** `docs/general/00_problema_y_propuestas.html`, con las tres propuestas y la
+  recomendación. Va en `general/` y no en `pasos/` porque la etapa no tiene script ni corrida que
+  documentar: ocupa el hueco de intro del documento general, así que el entregable de la etapa y la
+  primera parte del documento vivo son el mismo texto.
 
 Pendiente, en orden:
 
-1. Documento de la etapa 1 (3 propuestas de dataset y aplicación).
-2. `README.md` del repo, que todavía no existe aunque este archivo lo enlace.
-3. `dev/config.py` y los módulos compartidos (`skin_utils.py`, `model_utils.py`).
-4. Los cinco scripts, cada uno con su notebook generado, su resumen y su evidencia.
-5. `prod/app.py`, `prod/utils.py` y `prod/README.md`, con su resumen de la etapa de la app.
-6. Deploy en Streamlit Cloud, con la URL en el README.
-7. Presentación final.
+1. `dev/config.py` y los módulos compartidos (`skin_utils.py`, `model_utils.py`).
+2. Los cinco scripts, cada uno con su notebook generado, su resumen y su evidencia.
+3. `prod/app.py`, `prod/utils.py` y `prod/README.md`, con su resumen de la etapa de la app.
+4. Deploy en Streamlit Cloud, con la URL en el README.
+5. Presentación final.
