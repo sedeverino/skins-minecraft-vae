@@ -71,7 +71,7 @@ data/
 | **Condición** | `c = [is_slim, mean_r, mean_g, mean_b]`: tipo de brazos (0 = classic, 1 = slim) y color medio ponderado por alfa, en 0–1. Se calcula solo desde la imagen: no hay etiquetas externas |
 | **Espacio latente** | 128 dimensiones por defecto (parámetro de `config.py`) |
 | **Framework** | **PyTorch + torchvision**. En el entorno local de desarrollo: `torch==2.5.1+cpu` y `torchvision==0.20.1+cpu` —alcanza, porque los pasos 1, 2, 4 y 5 no usan GPU—. En Colab **no se instalan**: se usa el que trae el runtime |
-| **App** | **Streamlit 1.67.0** (la última que figura en las notas de versión oficiales al 3-dic-2026; **antes de pinear, confirmar con `pip index versions streamlit`** y usar la misma en `dev/` y `prod/`). Streamlit ya no soporta Python 3.10 desde la 1.66: usar **Python 3.11 o 3.12** y elegir esa misma versión al desplegar |
+| **App** | **Streamlit 1.68.0** (la última, confirmada con `pip index versions streamlit` el 3-dic-2026; **antes de bumpearla, volver a confirmarla** y usar la misma en `dev/` y `prod/`). Streamlit ya no soporta Python 3.10 desde la 1.66: usar **Python 3.11 o 3.12** y elegir esa misma versión al desplegar |
 | **Imágenes** | `Pillow` + `numpy` para decodificar los PNG y armar los tensores |
 | **Descarga** | `huggingface_hub` + `pyarrow`. Se evita `datasets`: no hace falta para leer un parquet y es una dependencia menos |
 | **Métricas** | `scikit-learn` (Accuracy, **macro F1**, **MCC**, precision y recall) aplicadas a la **fidelidad de la condición `is_slim`** en las skins generadas, más las métricas propias de un VAE: error de reconstrucción, KL, unidades activas y error del color medio (ver el paso 4) |
@@ -713,12 +713,15 @@ garantía que vale para todos.
 Hecho:
 
 - Este archivo y `docs/plan-proyecto.md`, con la estructura, las decisiones y el plan por etapa.
+- `docs/generar_pdf.py` y `docs/estilo.css`, el generador de los tres documentos.
+- Repositorio: `.gitignore`, `.gitattributes` con el filtro de `nbstripout`, `dev/requirements.txt`
+  y `prod/requirements.txt` provisorio. El kernel `skins-cvae` se registra por máquina, no se
+  versiona (ver la sección 5).
 
 Pendiente, en orden:
 
-1. Repositorio: `.gitignore`, `.gitattributes` con el filtro de `nbstripout`, `dev/requirements.txt`,
-   `prod/requirements.txt` provisorio, y el kernel `skins-cvae` registrado.
-2. Documento de la etapa 1 (3 propuestas de dataset y aplicación).
+1. Documento de la etapa 1 (3 propuestas de dataset y aplicación).
+2. `README.md` del repo, que todavía no existe aunque este archivo lo enlace.
 3. `dev/config.py` y los módulos compartidos (`skin_utils.py`, `model_utils.py`).
 4. Los cinco scripts, cada uno con su notebook generado, su resumen y su evidencia.
 5. `prod/app.py`, `prod/utils.py` y `prod/README.md`, con su resumen de la etapa de la app.
