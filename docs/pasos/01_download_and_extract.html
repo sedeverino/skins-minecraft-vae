@@ -1,0 +1,263 @@
+<h1>Paso 1 — Descarga del shard y extracción de las skins</h1>
+<p class="subtitulo">Cómo se obtiene el subconjunto de trabajo: de los 32 GB del dataset público a
+30.000 skins únicas en disco, ya particionadas y con su identidad fijada por el hash de sus píxeles.</p>
+
+<table class="ficha">
+  <tr><th>Script</th><td><code>dev/01_download_and_extract.py</code> · notebook <code>notebooks/01_download_and_extract.ipynb</code></td></tr>
+  <tr><th>Etapa</th><td>2 de 5 — creación del dataset en PyTorch (primero de sus dos pasos)</td></tr>
+  <tr><th>Corrida</th><td>4 de diciembre de 2026, 11:01 (−03:00) — ejecución del notebook · local, Windows 11, CPU (el paso no usa GPU)</td></tr>
+  <tr><th>Versiones</th><td>Python 3.12.1 · numpy 2.5.5 · pillow 12.3.0 · pyarrow 26.0.1 · huggingface_hub 2.3.0</td></tr>
+  <tr><th>Semilla</th><td>42</td></tr>
+  <tr><th>Dataset</th><td><code>javi22/minecraft-skins</code> @ <code>19cea14de97db2af4a72241d08c70823340dd525</code>, shard <code>data/skins-00000.parquet</code></td></tr>
+  <tr><th>Duración</th><td>7 min 32 s (censo 79 s · escritura 174 s · validación 199 s). La descarga se salteó: el shard ya estaba en <code>data/raw/</code></td></tr>
+</table>
+
+<h2>Qué hace el paso y por qué</h2>
+
+<p>El dataset <a href="https://huggingface.co/datasets/javi22/minecraft-skins">javi22/minecraft-skins</a>
+tiene <span class="k">19.973.824</span> skins repartidas en 80 archivos parquet, 32,2 GB en total. Nada
+de eso es lo que entrena el modelo: hace falta un subconjunto chico, limpio, reproducible y
+particionado. Este paso lo produce, y es el único del pipeline que toca la red.</p>
+
+<p>Son cinco operaciones encadenadas sobre un único shard: <strong>filtrar</strong> el formato moderno,
+<strong>canonicalizar</strong> los píxeles, <strong>deduplicar</strong>, <strong>muestrear</strong> y
+<strong>particionar</strong>. Las tres del medio son las que importan, porque definen qué es "una skin"
+para todo el resto del proyecto: la identidad de una skin es el <strong>SHA-256 de sus píxeles
+canonicalizados</strong>, y de ese mismo hash sale su partición. Ni el orden de las filas del parquet
+ni el tamaño de la muestra pueden cambiar a qué split va una skin.</p>
+
+<h2>Contrato</h2>
+
+<table>
+  <thead><tr><th>Dirección</th><th>Qué</th></tr></thead>
+  <tr><td>Lee</td><td>El repo <code>javi22/minecraft-skins</code> de Hugging Face, fijado a
+      <code>REVISION</code>, archivo <code>data/skins-000NN.parquet</code> (<code>SHARD</code>)</td></tr>
+  <tr><td>Escribe</td><td><code>data/raw/data/skins-000NN.parquet</code> — el shard tal como se descargó<br>
+      <code>data/skins/&lt;split&gt;/&lt;id&gt;.png</code> — las skins muestreadas, ya canonicalizadas<br>
+      <code>data/skins/manifest.csv</code> — <code>id, sha256, split</code><br>
+      <code>data/skins/manifest.json</code> — parámetros, versiones, conteos y verificaciones</td></tr>
+</table>
+
+<p>Los parámetros se pasan por variable de entorno, con su default en <code>dev/config.py</code>:
+<code>SHARD</code> (shard a bajar, 0–79), <code>N_SKINS</code> (skins a muestrear),
+<code>REVISION</code> (commit del repo) y <code>DIR_SKINS</code> (carpeta de salida, para probar el
+paso sin pisar la real). No hay <code>argparse</code>: un notebook ejecutado no recibe argumentos de
+línea de comandos.</p>
+
+<div class="nota">
+<p><strong>No pisa destinos.</strong> Si <code>data/skins/</code> existe, el paso aborta antes de hacer
+nada; para rehacerla hay que borrarla. Si el shard ya está en <code>data/raw/</code>, saltea la
+descarga y solo extrae: así una segunda corrida no vuelve a bajar 385 MB.</p>
+</div>
+
+<h2>El código, bloque por bloque</h2>
+
+<h3>Descarga</h3>
+<p><code>hf_hub_download</code> con <code>revision</code> explícita. Un archivo pedido por nombre y por
+commit se puede volver a leer sin red y da siempre lo mismo. El repo se lee sin iniciar sesión.</p>
+
+<h3>Censo: filtrar, canonicalizar, hashear, deduplicar</h3>
+<p>Primera pasada completa sobre el shard, por lotes de 2.000 filas con <code>pyarrow</code>. De cada
+fila con <code>type == "64x64"</code> decodifica el PNG a <span class="k">64×64×4</span> RGBA, lo
+canonicaliza —RGB en 0 donde el alfa es 0— y lo hashea. Descarta lo que no sirve: otro formato, PNG
+ilegible, skin enteramente transparente y duplicado exacto.</p>
+<p>La pasada se queda solo con <code>(sha256, fila, id)</code> de cada skin única, no con los píxeles:
+las 250.000 imágenes decodificadas serían varios GB, y el muestreo necesita conocer el universo
+completo antes de poder elegir.</p>
+
+<h3>Muestreo y split</h3>
+<p>Se muestrea sobre la lista de hashes <strong>ordenada</strong>, no sobre el orden de aparición: así
+la muestra depende solo de la semilla y del contenido del shard, y no del tamaño de lote con que se
+recorrió el parquet. El split sale del propio hash:</p>
+<pre>int(sha256[:8], 16) % 100  →  &lt; 80 train  ·  &lt; 90 val  ·  resto test</pre>
+
+<h3>Escritura</h3>
+<p>Segunda pasada: decodifica solo las filas elegidas y las escribe <strong>canonicalizadas</strong>,
+para que el PNG del disco hashee igual que el <code>sha256</code> del manifiesto. Lo que lea el paso 2
+es exactamente lo que se hasheó acá. El <code>manifest.csv</code> se ordena por hash, así que dos
+corridas con la misma semilla dan un archivo idéntico byte a byte.</p>
+
+<h3>Validación y verificación de <code>is_slim</code></h3>
+<p>Dos bloques que no producen artefactos: solo comprueban. Se detallan más abajo.</p>
+
+<h2>Decisiones y alternativas descartadas</h2>
+
+<table>
+  <thead><tr><th>Decisión</th><th>Alternativa descartada</th><th>Por qué</th></tr></thead>
+  <tr><td>Un shard bajado por nombre y fijado a una <code>revision</code></td>
+      <td><code>streaming=True</code> sobre el dataset entero</td>
+      <td>El streaming depende del orden de las filas y de la conectividad, y no se puede volver a leer
+          sin red. Un shard trae 250.000 filas: de sobra para 30.000 skins únicas.</td></tr>
+  <tr><td>Hashear los <strong>píxeles canonicalizados</strong></td>
+      <td>Hashear los bytes del archivo PNG</td>
+      <td>Los bytes cambian con el compresor y con los metadatos del PNG, y dos skins idénticas a la
+          vista pueden traer distinta basura abajo del alfa. El hash de los píxeles es la identidad
+          visual de la skin.</td></tr>
+  <tr><td>Split <strong>derivado del hash</strong></td>
+      <td>Split al azar con semilla, o <code>train_test_split</code></td>
+      <td>El dataset no trae partición. El hash es determinístico sin semilla, no depende del orden de
+          las filas ni de <code>N_SKINS</code>, y manda siempre la misma skin a la misma partición.</td></tr>
+  <tr><td>Dos pasadas sobre el parquet</td>
+      <td>Una sola, guardando las imágenes en memoria</td>
+      <td>Deduplicar antes de muestrear exige conocer todos los hashes, y guardar 250.000 imágenes
+          decodificadas no entra en la RAM de Colab. La segunda pasada solo decodifica las elegidas.</td></tr>
+</table>
+
+<h2>Resultados de la corrida</h2>
+
+<p>Corrida del <strong>4 de diciembre de 2026</strong> sobre el shard
+<code>data/skins-00000.parquet</code> (384,5 MB, 250.000 filas, 25 grupos de filas), con los defaults
+de <code>config.py</code>. Los números salen de <code>data/skins/manifest.json</code>.</p>
+
+<div class="nota">
+<p><strong>El paso se corrió dos veces y dio lo mismo.</strong> Primero como script
+(<code>python 01_download_and_extract.py</code>) y después como notebook, que es la corrida que
+documenta la evidencia. El <code>manifest.csv</code> de las dos es <strong>idéntico byte a byte</strong>
+(SHA-256 <code>70f04743…</code>), y el <code>manifest.json</code> coincide en todo menos en la marca de
+tiempo. Es la verificación práctica de que la reproducibilidad del paso no es solo una intención:
+semilla fija, shard fijado a una <code>revision</code> y split derivado del hash alcanzan para que dos
+corridas en la misma máquina sean indistinguibles.</p>
+</div>
+
+<h3>Censo del shard</h3>
+
+<table>
+  <thead><tr><th>Filas</th><th>Cantidad</th><th>Del shard</th></tr></thead>
+  <tr><td>Leídas</td><td><span class="k">250.000</span></td><td>100 %</td></tr>
+  <tr><td>Descartadas por formato (<code>64x32</code>)</td><td>37.215</td><td>14,9 %</td></tr>
+  <tr><td>Candidatas de <code>64x64</code></td><td><span class="k">212.785</span></td><td>85,1 %</td></tr>
+  <tr><td>Descartadas por transparencia total</td><td>5</td><td>&lt; 0,01 %</td></tr>
+  <tr><td>Descartadas por duplicado exacto</td><td>145</td><td>0,07 % de las de 64x64</td></tr>
+  <tr><td><strong>Skins únicas</strong></td><td><span class="k">212.635</span></td><td>85,1 %</td></tr>
+</table>
+
+<p>Ninguna fila se perdió por un PNG ilegible. El <strong>0,07 % de duplicados</strong> —145 en
+212.785— es mucho menos de lo esperado: con 20 millones de skins repartidas en 80 shards, las
+colisiones dentro de uno son improbables. Vale anotarlo, porque muestra que la deduplicación acá
+sirve para <em>proteger el split</em>, no para limpiar la muestra. El shard alcanza siete veces de
+sobra para las 30.000 skins que se piden.</p>
+
+<h3>Muestra y partición</h3>
+
+<table>
+  <thead><tr><th>Split</th><th>Skins</th><th>Real</th><th>Esperado</th><th>Tolerancia</th></tr></thead>
+  <tr><td><code>train</code></td><td>24.043</td><td>80,14 %</td><td>80 %</td><td>± 2,00 p</td></tr>
+  <tr><td><code>val</code></td><td>2.970</td><td>9,90 %</td><td>10 %</td><td>± 2,00 p</td></tr>
+  <tr><td><code>test</code></td><td>2.987</td><td>9,96 %</td><td>10 %</td><td>± 2,00 p</td></tr>
+  <tr><td><strong>Total</strong></td><td><span class="k">30.000</span></td><td>100 %</td><td></td><td></td></tr>
+</table>
+
+<p>Las tres particiones caen a menos de 0,15 puntos de lo pedido, que es lo que corresponde a un
+reparto por hash: la desviación esperada de la binomial con 30.000 muestras es de 0,23 puntos para el
+80 %. En disco quedan <strong>64,1 MB</strong> en 30.000 PNG, un promedio de 2,2 KB por skin.</p>
+
+<h3>Distribución de <code>is_slim</code></h3>
+
+<table>
+  <thead><tr><th>Tipo de brazos</th><th>Skins</th><th>Proporción</th></tr></thead>
+  <tr><td><em>classic</em> (4 px)</td><td>19.580</td><td>65,27 %</td></tr>
+  <tr><td><em>slim</em> (3 px)</td><td>10.420</td><td>34,73 %</td></tr>
+</table>
+
+<p>Importa porque <code>is_slim</code> es la mitad categórica de la condición y lo que mide la
+evaluación del paso 4. Un 35 / 65 es un desbalance suave: hay <strong>10.420 skins <em>slim</em></strong>
+para aprender de, muchas más de las que hacen falta, y no se justifica rebalancear la muestra.</p>
+
+
+<h2>Verificaciones y errores conocidos</h2>
+
+<p>El criterio de éxito del paso es el <strong>código de salida</strong>, así que todo lo que hay que
+comprobar se comprueba dentro del script y lo hace fallar si no se cumple:</p>
+
+<ul>
+  <li>Se escribieron exactamente <code>N_SKINS</code> skins.</li>
+  <li>No hay hashes repetidos ni <code>id</code> repetidos en el manifiesto.</li>
+  <li>Cada PNG se <strong>relee del disco</strong> y se comprueba que tenga forma
+      <span class="k">64×64×4</span> RGBA, que su hash coincida con el del manifiesto y que el split
+      que le toca por hash sea el de la carpeta donde está.</li>
+  <li>La cantidad de PNG en disco coincide con la cantidad de filas del manifiesto.</li>
+  <li>Los tres splits están cerca del 80 / 10 / 10. La tolerancia no es fija: son <strong>tres desvíos
+      de la binomial</strong> correspondiente, con un piso de 2 puntos, para que una corrida de prueba
+      con pocas skins no falle por azar.</li>
+</ul>
+
+<h3>La regla de <code>is_slim</code>, revisada</h3>
+
+<p>La condición del paso 2 incluye <code>is_slim</code>, y se calcula con una <strong>heurística</strong>:
+una skin tiene brazos finos si el bloque <code>x ∈ {54, 55}</code>, <code>y ∈ [20, 31]</code> del atlas
+—la columna que un brazo de 3 píxeles no usa— está enteramente transparente. Era el pendiente
+declarado de la etapa 1, porque necesitaba skins en disco. Se revisó de dos formas, y el resultado
+quedó anotado en <code>manifest.json</code>.</p>
+
+<p><strong>1. Contra tres regiones independientes.</strong> El atlas de 64×64 deja cuatro bloques sin
+usar cuando los brazos son finos, uno por cada cara recortada. Las cuatro tienen que decir lo mismo:</p>
+
+<table>
+  <thead><tr><th>Región</th><th>Bloque <code>(x0, y0, x1, y1)</code></th><th>Cara</th></tr></thead>
+  <tr><td><code>brazo_der_lados</code></td><td>(54, 20, 56, 32)</td><td>brazo derecho, caras laterales — <strong>es la regla</strong></td></tr>
+  <tr><td><code>brazo_der_tapas</code></td><td>(50, 16, 52, 20)</td><td>brazo derecho, tapa y base</td></tr>
+  <tr><td><code>brazo_izq_lados</code></td><td>(46, 52, 48, 64)</td><td>brazo izquierdo, caras laterales</td></tr>
+  <tr><td><code>brazo_izq_tapas</code></td><td>(42, 48, 44, 52)</td><td>brazo izquierdo, tapa y base</td></tr>
+</table>
+
+<p><strong>2. A ojo, sobre 20 skins.</strong> El script imprime el mapa de alfa del brazo derecho de 10
+skins detectadas como <em>slim</em> y 10 como <em>classic</em> (<code>#</code> opaco, <code>.</code>
+transparente), con las dos columnas de la regla separadas por una barra. En una <em>slim</em> quedan
+vacías y en una <em>classic</em> están llenas, y se lee directo del output. Se eligió imprimir el alfa
+en texto en lugar de armar una figura con skins del dataset porque <strong>el proyecto no publica
+volcados del dataset</strong>: las skins son contenido de jugadores y la licencia remite al dataset
+fuente (ver la sección 3 de <code>AGENTS.md</code>).</p>
+
+<h4>Resultado</h4>
+
+<table>
+  <thead><tr><th>Región de control</th><th>Acuerdo con la regla</th><th>Discrepa en</th></tr></thead>
+  <tr><td><code>brazo_der_tapas</code> (50, 16, 52, 20)</td><td>98,64 %</td><td>407 skins</td></tr>
+  <tr><td><code>brazo_izq_lados</code> (46, 52, 48, 64)</td><td>99,38 %</td><td>186 skins</td></tr>
+  <tr><td><code>brazo_izq_tapas</code> (42, 48, 44, 52)</td><td>98,41 %</td><td>478 skins</td></tr>
+  <tr><td><strong>Las cuatro regiones coinciden</strong></td><td><strong>98,02 %</strong></td><td>594 skins (1,98 %)</td></tr>
+</table>
+
+<p>La regla coincide con las otras tres en el <strong>98 % de las 30.000 skins</strong>. Las 594
+restantes son skins que usan unas regiones y no otras: brazos a los que les falta una cara, o
+<em>classic</em> con la columna de la regla transparente por descuido. Es la tasa de error esperable
+de una heurística sobre contenido hecho por jugadores, y lo importante es que
+<strong>es la misma función la que etiqueta el entrenamiento y la que mide lo generado</strong> en el
+paso 4 y en la app: el error, si existe, es consistente en los dos lados de la comparación.</p>
+
+<h4>Lo que se vio a ojo</h4>
+
+<p>El mapa confirma las dos firmas. En <em>classic</em> la tapa y la base del brazo ocupan 8 píxeles
+(<code>x 44–51</code>) y las caras laterales llegan hasta <code>x 55</code>; en <em>slim</em> son 6
+(<code>x 44–49</code>) y las laterales cortan en <code>x 53</code>:</p>
+
+<pre>                 slim                    classic
+  y=16   ....######....|..        ....########..|..
+  y=19   ....######....|..        ....########..|..
+  y=20   ##############|..&lt;       ##############|##&lt;
+  y=31   ##############|..&lt;       ##############|##&lt;
+
+         x: 40 .......... 53|54,55     ('#' opaco, '.' transparente)
+         '&lt;' marca las filas que mira la regla (y 20–31)</pre>
+
+<p>Y mostró el <strong>modo de falla concreto</strong>: de las 10 detectadas como <em>slim</em>, una
+tenía el bloque entero del brazo derecho transparente —una skin sin brazo dibujado—. La regla la
+cuenta como <em>slim</em> porque su bloque está vacío, y mirando solo esa columna no hay forma de
+distinguirla. Queda declarado como limitación en lugar de corregido: un filtro extra sería una regla
+más que habría que replicar en <code>prod/utils.py</code>.</p>
+
+
+<h3>Limitaciones declaradas</h3>
+
+<ul>
+  <li><strong>Se eliminan los duplicados exactos, no las skins casi idénticas.</strong> La misma skin
+      con un píxel retocado tiene otro hash y puede caer en otra partición, lo que mejora de más las
+      métricas de reconstrucción. Es el precio de un split determinístico.</li>
+  <li><strong><code>is_slim</code> es heurística</strong>, no una etiqueta del dataset. Lo que
+      garantiza el proyecto es que el paso 4 y la app midan con <strong>la misma</strong> función que
+      etiquetó el entrenamiento: una sola implementación, en <code>dev/skin_utils.py</code>.</li>
+  <li><strong>Sesgo del dataset.</strong> Las skins son de la comunidad y se concentran en ciertos
+      estilos; el modelo lo va a reflejar.</li>
+  <li><strong>Un solo shard</strong> de los 80. No hay razón para pensar que estén ordenados por
+      algo, pero no se verificó.</li>
+</ul>
