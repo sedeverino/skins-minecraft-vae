@@ -3,6 +3,8 @@
 data/
 *.parquet
 *.pt
+# Los outputs de Kaggle se bajan empaquetados: el zip es un intermedio.
+*.zip
 
 # Material de la catedra: se usa en local, no se republica.
 docs/Trabajo Práctico Integrador*.pdf
