@@ -60,6 +60,36 @@ corre desde `dev/`:
 | 4 | `04_evaluate_model.py` | `data/checkpoints/`, `data/processed/` | `data/results/` |
 | 5 | `05_export_model.py` | `data/checkpoints/` | `prod/modelo.pth` |
 
+## La app
+
+```bash
+pip install -r prod/requirements.txt     # Python 3.11 o 3.12
+streamlit run prod/app.py
+```
+
+Corre en CPU y no descarga nada de internet: el encoder se construye con `weights=None` y los pesos
+salen de `prod/modelo.pth`. Ver **[`prod/README.md`](prod/README.md)** para el detalle.
+
+**Desplegada en:** _pendiente de publicar en Streamlit Community Cloud._
+
+## Resultados
+
+Medidos una sola vez sobre el conjunto de prueba (2.987 skins) y 2.000 skins generadas, con el
+modelo que se exporta a `prod/` (E2 `finetune`, epoch 34):
+
+| | |
+|---|---|
+| Fidelidad de `is_slim` | accuracy **0,998** · F1 macro **0,998** · MCC **0,996** |
+| Error del color medio | 15,5 de 255 |
+| RMSE de reconstrucción | 38,2 de 255 |
+| Pérdida de prueba (β = 1) | 433,4 — contra 438,3 en validación, sin sobreajuste |
+
+Se corrieron cuatro entrenamientos comparables. **El fine-tuning aporta mucho sobre dejar el encoder
+congelado** (438,3 contra 682,6 de pérdida de validación), que es lo que el trabajo tenía que
+demostrar. Pero el resultado completo es más interesante: **el mismo modelo entrenado desde cero
+reconstruye mejor** (365,9), aunque **respeta peor la condición de color** (21,3 contra 15,5 de
+error). El detalle está en los resúmenes de los pasos 3 y 4.
+
 ## Más documentación
 
 - **[`AGENTS.md`](AGENTS.md)** — cómo se trabaja sobre este repo y qué no hay que romper: stack,

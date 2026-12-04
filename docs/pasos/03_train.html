@@ -132,6 +132,47 @@ escalón es la respuesta empírica a si convenía descongelar.</p>
 asienta entre 38 y 51 y cierra en 48,0. Nunca se acercó a cero, así que el latente está transportando
 información. El paso 4 lo confirma por otra vía: las 128 dimensiones quedan activas.</p>
 
+<h2>Los cuatro experimentos, y el resultado que no esperábamos</h2>
+
+<p>Se corrieron los tres experimentos del plan más una variante de E2 con la fase 2
+alargada. Todos sobre la misma máquina (Kaggle, T4), la misma semilla y los mismos datos,
+así que la pérdida de validación con <code>β = 1</code> es comparable entre los cuatro.</p>
+
+<table>
+  <thead><tr><th>Experimento</th><th>Encoder</th><th>Epochs</th><th>Mejor epoch</th><th>Validación <code>β = 1</code></th></tr></thead>
+  <tr><td>E1 <code>frozen</code></td><td>Preentrenado, congelado</td><td>20</td><td>19</td><td>682,62</td></tr>
+  <tr><td>E2 <code>finetune</code></td><td>Preentrenado, ajustado</td><td>20 + 15</td><td>34</td><td>438,29</td></tr>
+  <tr><td>E2′ <code>f2largo</code></td><td>Preentrenado, ajustado</td><td>20 + 30</td><td>49</td><td>399,05</td></tr>
+  <tr><td><strong>E0 <code>scratch</code></strong></td><td>Sin preentrenar</td><td>35</td><td>34</td><td><strong>365,91</strong></td></tr>
+</table>
+
+<h3>Lo que el experimento sí demuestra</h3>
+
+<p><strong>El fine-tuning aporta muchísimo sobre dejar el encoder congelado:</strong> 682,62
+contra 438,29, un 36 % menos de pérdida. Y alargar la fase 2 sigue mejorando: 399,05 con 15
+epochs más. Esa es la comparación que la consigna pide demostrar, y el resultado es
+inequívoco.</p>
+
+<div class="aviso">
+<p><strong>Lo que no esperábamos: el modelo sin preentrenar ganó.</strong> E0 llega a 365,91,
+mejor que cualquiera de los preentrenados — y ya en su epoch 19 iba en 388,15, mejor de lo que
+E2 consiguió en 35 epochs. Con el mismo presupuesto de epochs, <strong>el preentrenamiento en
+ImageNet no ayuda en este dominio: estorba</strong>.</p>
+</div>
+
+<p>Tiene una explicación razonable, y conviene decirla sin adornos. ImageNet son fotos
+naturales a 224×224; esto son atlas de textura de 64×64 con canal alfa, donde cada región
+tiene un significado fijo y no hay estadística de imagen natural que transferir. Los filtros
+preentrenados no aportan nada útil, y encima E2 gasta sus primeros 20 epochs con el encoder
+congelado —entrenando contra features que no sirven— y después lo ajusta con un learning rate
+10× más chico, demasiado conservador para recuperar la diferencia.</p>
+
+<p>Esto no invalida el trabajo: la consigna pide <em>hacer</em> fine-tuning de un modelo
+preentrenado y medirlo, no que el fine-tuning gane. El resultado honesto es que en este
+problema no gana, y el paso 4 matiza todavía más el cuadro — E0 reconstruye mejor, pero
+<strong>E2 respeta mejor la condición de color</strong>, que es justamente lo que le da el
+control al usuario de la app.</p>
+
 <h2>Verificaciones y errores conocidos</h2>
 
 <div class="aviso">
@@ -162,9 +203,18 @@ puede quedar una variación mínima entre corridas por el orden de reducción de
 no se esconde.</p>
 
 <div class="nota">
-<p><strong>Evidencia pendiente.</strong> El PDF de <code>docs/corridas/03_train.pdf</code> sale del
-notebook ejecutado, y esta corrida fue en Kaggle. Los PDF se imprimen siempre en una máquina local
-—en el runtime de la nube no hay Chrome headless—, así que hay que bajar el <code>.ipynb</code>
-ejecutado y generarlo acá. Los tres experimentos E0/E1/E2 todavía no se corrieron todos: este
-documento cubre E2.</p>
+<p><strong>Qué modelo se exporta, y por qué no el mejor.</strong> A <code>prod/</code> va E2
+<code>finetune</code>, no E0, porque la consigna exige que el componente inteligente sea un modelo
+preentrenado ajustado. Entre los ajustados el mejor es E2′ <code>f2largo</code> (399,05), pero su
+checkpoint se perdió al bajarlo de Kaggle: los zip de las últimas corridas salieron repetidos y
+solo llegaron a disco los de <code>finetune</code> y <code>scratch</code>. Se exporta entonces
+<code>finetune</code> (438,29), que es el mejor ajustado disponible. Reexportar E2′ es volver a
+correr su notebook y el paso 5; no hace falta tocar código.</p>
+</div>
+
+<div class="nota">
+<p><strong>Evidencia.</strong> <code>docs/corridas/03_train.pdf</code> es el notebook de la corrida
+de E2 ejecutado en Kaggle, exportado a HTML e impreso en local —en el runtime de la nube no hay
+Chrome headless—. Los <code>.ipynb</code> de las otras tres corridas quedan fuera del repo, que es
+donde AGENTS.md ubica las corridas de entrega.</p>
 </div>

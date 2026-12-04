@@ -193,8 +193,41 @@ juntos, para ver el panorama completo y no solo el primer problema. Los cinco pa
   <tr><td>Todos los errores de color son finitos</td><td>sí</td></tr>
 </table>
 
-<p><strong>Lo que esta evaluación no cubre.</strong> Mide un solo modelo: la comparación E0 / E1 / E2
-que justifica el preentrenamiento necesita correr el paso 4 sobre los otros dos checkpoints, con
-<code>CORRIDA=scratch</code> y <code>CORRIDA=frozen</code>. Y las métricas de calidad perceptual
-—si una skin generada «parece» una skin— no se miden: el MSE y el KL no capturan eso, y las figuras
-son lo único que hay al respecto.</p>
+<h2>E2 contra E0: el preentrenamiento no gana, pero no pierde en todo</h2>
+
+<p>El mismo paso se corrió sobre el checkpoint <code>scratch</code>
+(<code>CORRIDA=scratch</code>), para contrastar con números de <strong>prueba</strong> lo que el
+paso 3 había visto en validación. Las dos columnas salen de las mismas 2.987 skins y las mismas
+2.000 generadas.</p>
+
+<table>
+  <thead><tr><th>Métrica</th><th>E2 <code>finetune</code></th><th>E0 <code>scratch</code></th><th>Gana</th></tr></thead>
+  <tr><td>Pérdida de prueba <code>β = 1</code></td><td>433,43</td><td><strong>360,09</strong></td><td>E0</td></tr>
+  <tr><td>RMSE del RGB (0–255)</td><td>38,2</td><td><strong>34,1</strong></td><td>E0</td></tr>
+  <tr><td>MAE del alfa (0–255)</td><td>14,1</td><td><strong>10,0</strong></td><td>E0</td></tr>
+  <tr><td><code>is_slim</code> accuracy</td><td><strong>0,9980</strong></td><td>0,9960</td><td>E2</td></tr>
+  <tr><td><code>is_slim</code> MCC</td><td><strong>0,9960</strong></td><td>0,9920</td><td>E2</td></tr>
+  <tr><td><strong>MAE del color medio (0–255)</strong></td><td><strong>15,54</strong></td><td>21,25</td><td><strong>E2</strong></td></tr>
+  <tr><td>Dimensiones para el 90 % del KL</td><td>77</td><td>37</td><td>—</td></tr>
+</table>
+
+<p>El resultado se parte en dos, y la partición es interesante. <strong>E0 reconstruye
+mejor</strong> —menos error en RGB y bastante menos en alfa—, lo que confirma en prueba lo que
+validación ya había mostrado. Pero <strong>E2 respeta mejor la condición</strong>, y en el color la
+diferencia no es menor: 15,54 contra 21,25 es un <strong>27 % menos de error</strong>.</p>
+
+<p>Una lectura plausible es que los filtros preentrenados no ayudan a copiar píxeles, pero sí dan
+un encoder cuyas features se alinean mejor con un atributo global como el color medio, que es
+exactamente lo que la condición tiene que modular. La otra diferencia apunta al mismo lado: E0
+concentra el 90 % de su KL en 37 dimensiones contra 77 de E2, o sea que usa un latente más
+compacto y «se guarda» menos capacidad para responder a la condición.</p>
+
+<p>Para la app esto importa más de lo que parece: lo que el usuario controla es precisamente el
+color y el tipo de brazos. Un modelo que reconstruye mejor pero obedece peor es, para este
+producto, el peor de los dos. Es un argumento adicional para exportar E2, más allá de que la
+consigna lo exija.</p>
+
+<p><strong>Lo que esta evaluación no cubre.</strong> Falta E1 <code>frozen</code>: su checkpoint no
+llegó al disco (ver el resumen del paso 3), así que de ese experimento solo hay números de
+validación. Y las métricas de calidad perceptual —si una skin generada «parece» una skin— no se
+miden: el MSE y el KL no capturan eso, y las figuras son lo único que hay al respecto.</p>

@@ -1,0 +1,103 @@
+<h1>Paso 5 — Exportación del modelo</h1>
+<p class="subtitulo">El único puente entre <code>dev/</code> y <code>prod/</code>: un archivo que la
+app carga sin bajar ninguna guarda de seguridad y sin descargar nada de internet.</p>
+
+<table class="ficha">
+  <tr><th>Script</th><td><code>dev/05_export_model.py</code> · notebook <code>notebooks/05_export_model.ipynb</code></td></tr>
+  <tr><th>Etapa</th><td>5 de 5 — exportación a producción</td></tr>
+  <tr><th>Corrida</th><td>4 de diciembre de 2026 &mdash; local, Windows 11, CPU</td></tr>
+  <tr><th>Modelo exportado</th><td><code>finetune</code> (E2), epoch 34 — 58,0 MB</td></tr>
+  <tr><th>Versiones</th><td>Python 3.12.1 · torch 2.5.1+cpu · torchvision 0.20.1+cpu</td></tr>
+  <tr><th>Duración</th><td>&lt; 1 min</td></tr>
+</table>
+
+<h2>Qué hace el paso y por qué</h2>
+
+<p>El repositorio transporta código, no corridas: los checkpoints no entran. Pero la app sí necesita
+los pesos, y tiene que poder arrancar en Streamlit Cloud sin <code>dev/</code>, sin
+<code>data/</code> y sin bajar nada. Este paso resuelve esa tensión produciendo
+<strong>un único archivo</strong>, que es el segundo y último binario del repo.</p>
+
+<h2>Contrato</h2>
+
+<table>
+  <thead><tr><th>Dirección</th><th>Qué</th></tr></thead>
+  <tr><td>Lee</td><td><code>data/checkpoints/&lt;corrida&gt;/mejor.pt</code> — el modelo entrenado<br>
+      <code>data/results/metrics.json</code> — las métricas finales del paso 4</td></tr>
+  <tr><td>Escribe</td><td><code>prod/modelo.pth</code> — 58,0 MB</td></tr>
+</table>
+
+<p>Parámetros: <code>CORRIDA</code>, <code>DIR_RESULTS</code> y <code>FORZAR</code>.
+<strong>Aborta si <code>prod/modelo.pth</code> ya existe</strong>, y reexportar pide
+<code>FORZAR=1</code> explícito: si dos personas exportan a la vez sobre <code>main</code>, el
+conflicto de un binario es feo de resolver, así que pisarlo tiene que ser deliberado.</p>
+
+<h2>Qué lleva adentro el archivo</h2>
+
+<p>Solo <strong>tipos simples</strong> —tensores, números, strings, listas y diccionarios—. Un
+objeto pickleado obligaría a la app a cargar con <code>weights_only=False</code>, que es ejecutar
+código arbitrario desde un binario.</p>
+
+<table>
+  <thead><tr><th>Clave</th><th>Para qué</th></tr></thead>
+  <tr><td><code>state_dict</code></td><td>Los pesos. 15.188.932 parámetros</td></tr>
+  <tr><td><code>formato</code>, <code>arquitectura</code></td><td>Para que la app rechace un archivo viejo con un mensaje claro en vez de fallar raro</td></tr>
+  <tr><td><code>dim_latente</code>, <code>dim_condicion</code>, <code>canales_decoder</code>, <code>quitar_maxpool</code></td><td>Reconstruir la red sin que la app tenga que saber nada de <code>config.py</code></td></tr>
+  <tr><td><code>campos_condicion</code></td><td><code>is_slim, mean_r, mean_g, mean_b</code>, para no depender de un orden implícito</td></tr>
+  <tr><td><code>preprocesamiento</code></td><td>El bloque de la regla de <code>is_slim</code>, los umbrales de alfa y las constantes de ImageNet</td></tr>
+  <tr><td><code>metricas</code></td><td>Lo que la app muestra en la barra lateral</td></tr>
+  <tr><td><code>versiones</code>, <code>extra</code></td><td>Trazabilidad: qué corrida, qué epoch, qué torch, qué revisión del dataset</td></tr>
+</table>
+
+<p>Que el preprocesamiento viaje <em>dentro</em> del modelo no es redundancia: la app tiene que
+posprocesar con exactamente los mismos números con los que se entrenó. Si alguien cambia el umbral
+de alfa en <code>config.py</code> y no reexporta, el archivo sigue diciendo con qué se entrenó.</p>
+
+<h2>La prueba de humo</h2>
+
+<p><code>prod/utils.py</code> es una <strong>copia</strong> de <code>config.py</code>,
+<code>skin_utils.py</code> y <code>model_utils.py</code>, porque <code>prod/</code> no puede
+importar de <code>dev/</code>. Nada garantiza que las dos mitades sigan iguales salvo compararlas,
+y esta prueba es lo único que lo hace.</p>
+
+<table>
+  <thead><tr><th>Chequeo</th><th>Resultado</th></tr></thead>
+  <tr><td>Carga con <code>weights_only=True</code> en un <strong>proceso limpio</strong></td><td>OK</td></tr>
+  <tr><td>Reconstrucción de una skin real: <code>dev</code> contra <code>prod</code></td><td>diferencia máxima <strong>0,00e+00</strong></td></tr>
+  <tr><td>Generación desde ruido con el mismo <code>z</code>: <code>dev</code> contra <code>prod</code></td><td>diferencia máxima <strong>0,00e+00</strong></td></tr>
+  <tr><td>Cálculo de la condición</td><td>diferencia máxima <strong>0,00e+00</strong></td></tr>
+  <tr><td>Posprocesamiento</td><td>idéntico píxel a píxel</td></tr>
+  <tr><td>Se pidió <em>slim</em> y la skin resultante se detecta <em>slim</em></td><td>OK</td></tr>
+  <tr><td>Peso por debajo del límite de GitHub</td><td>58,0 MB de 100</td></tr>
+</table>
+
+<div class="aviso">
+<p><strong>«En un proceso limpio» es la parte que importa, y lo aprendimos fallando.</strong> La
+primera versión de la prueba cargaba el archivo en el mismo proceso que ya había leído el
+checkpoint de entrenamiento. Esa lectura llama a <code>add_safe_globals</code>, cuya lista es
+<strong>global al proceso</strong>, así que el permiso quedaba puesto y la prueba daba OK sobre un
+<code>modelo.pth</code> que la app <em>no podía abrir</em>. Se descubrió al probar la lógica de la
+app por separado. Ahora la carga se verifica en un subproceso, que es la única forma de reproducir
+la situación real de Streamlit.</p>
+</div>
+
+<h3>El bug que eso destapó</h3>
+
+<p>El archivo se había llevado adentro, sin pasar por <code>str()</code>, el
+<code>torch.__version__</code> que guardó el checkpoint entrenado en Kaggle — un
+<code>TorchVersion</code>, no un <code>str</code>. Es el <strong>mismo bug</strong> que ya había
+aparecido en el paso 3, reaparecido por una vía distinta: esta vez no se generaba, se
+<em>copiaba</em> del checkpoint viejo. Ahora todo lo que viene del checkpoint se convierte
+explícitamente al tipo que corresponde antes de entrar al archivo.</p>
+
+<h2>Decisiones y errores conocidos</h2>
+
+<table>
+  <thead><tr><th>Decisión</th><th>Por qué</th></tr></thead>
+  <tr><td><strong>Se exporta E2 <code>finetune</code>, no E0</strong></td>
+      <td>E0 <code>scratch</code> reconstruye mejor, pero la consigna exige que el componente inteligente sea un modelo preentrenado y ajustado. Además E2 respeta mejor la condición de color (15,54 contra 21,25 de error), que es justo lo que controla el usuario de la app.</td></tr>
+  <tr><td><strong><code>prod/utils.py</code> se generó copiando el texto exacto de los módulos de <code>dev/</code></strong></td>
+      <td>Transcribir 640 líneas a mano garantiza erratas. Se extrajeron las definiciones necesarias del árbol sintáctico y se ajustaron las referencias a <code>config.</code>, así que lo que quedó en <code>prod/</code> es literalmente el mismo código. La prueba de humo sigue siendo la que detecta si las dos copias se separan de acá en adelante.</td></tr>
+  <tr><td><strong>El pin de torch no es el del checkpoint</strong></td>
+      <td>AGENTS.md dice que manda la versión que guardó el modelo (2.11.0+cu130, la de Kaggle). Se pinea 2.5.1+cpu igual, por dos razones: el entrenamiento fue en CUDA y la app corre en CPU, así que la rueda no podía coincidir de todas formas; y esta versión está <em>verificada</em> cargando este archivo con resultado idéntico al de <code>dev/</code>, mientras que 2.11.0+cpu sería pinear algo que nadie probó. La decisión y su motivo quedan escritos en <code>prod/requirements.txt</code>.</td></tr>
+</table>

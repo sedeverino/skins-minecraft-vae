@@ -1,0 +1,99 @@
+<h1>Etapa 6 — La app y su despliegue</h1>
+<p class="subtitulo">Lo que queda cuando el pipeline termina: una interfaz donde cualquiera puede
+pedirle al modelo una skin, sin saber nada de VAEs ni de PyTorch.</p>
+
+<table class="ficha">
+  <tr><th>Código</th><td><code>prod/app.py</code> · <code>prod/utils.py</code> · <code>prod/modelo.pth</code></td></tr>
+  <tr><th>Etapa</th><td>4 de la cátedra — despliegue del componente inteligente</td></tr>
+  <tr><th>Verificada</th><td>4 de diciembre de 2026 &mdash; local, Windows 11, Python 3.12.1, Streamlit 1.68.0</td></tr>
+  <tr><th>Modelo</th><td><code>finetune</code> (E2), epoch 34 — 58,0 MB</td></tr>
+  <tr><th>Despliegue</th><td>Streamlit Community Cloud — <strong>pendiente</strong>, requiere sesión de navegador</td></tr>
+</table>
+
+<h2>Qué hace y por qué así</h2>
+
+<p>Esta etapa no tiene script de pipeline: su entregable es la app. La decisión de fondo es que
+<strong><code>prod/</code> tiene que poder correr solo</strong>, sin <code>dev/</code> y sin
+<code>data/</code>, porque en Streamlit Cloud no hay nada de eso. De ahí salen casi todas las demás.</p>
+
+<table>
+  <thead><tr><th>Pestaña</th><th>Qué hace</th></tr></thead>
+  <tr><td><strong>Generar</strong></td><td>Muestrea <code>z ~ N(0, I)</code> y decodifica con la condición pedida: tipo de brazos, color medio con <code>st.color_picker</code>, semilla y de 1 a 12 skins. La semilla hace el resultado repetible.</td></tr>
+  <tr><td><strong>Interpolar</strong></td><td>Interpola <strong>el latente y la condición a la vez</strong> entre dos skins definidas por su semilla y su condición.</td></tr>
+  <tr><td><strong>Subir una skin</strong></td><td>Codifica un PNG de 64×64 RGBA a su latente y lo vuelve a decodificar con <strong>otra</strong> condición: pasarla a <em>slim</em> o recolorearla manteniendo quién es.</td></tr>
+</table>
+
+<h2>Decisiones</h2>
+
+<table>
+  <thead><tr><th>Decisión</th><th>Por qué</th></tr></thead>
+  <tr><td><strong>El modelo se carga con <code>@st.cache_resource</code></strong></td>
+      <td>Son 58 MB y construir la ResNet18 tarda. Sin caché se recargaría en cada interacción del usuario, porque Streamlit reejecuta el script entero ante cualquier cambio de widget.</td></tr>
+  <tr><td><strong>El encoder se construye con <code>weights=None</code></strong></td>
+      <td>Si se construyera con <code>IMAGENET1K_V1</code>, la app descargaría 45 MB de <code>download.pytorch.org</code> en cada arranque en frío, para después pisarlos con los pesos de <code>modelo.pth</code>. Es tráfico inútil y un punto de falla que no hace falta tener.</td></tr>
+  <tr><td><strong>Todo se muestra ampliado con vecino más cercano</strong></td>
+      <td>Una skin es de 64×64: a tamaño real no se ve. Y cualquier interpolación suave arruina el pixel art, así que la ampliación repite píxeles.</td></tr>
+  <tr><td><strong>El posprocesamiento se aplica siempre</strong></td>
+      <td>Lo que sale del decoder tiene alfa continuo y color donde debería haber transparencia: no es una skin usable. Se binariza el alfa en 0,5, se pone el RGB en 0 donde el alfa quedó en 0 y, si se pidió <em>slim</em>, se fuerza el bloque de la regla. Los umbrales vienen <strong>dentro de <code>modelo.pth</code></strong>, no de una constante de la app, para que sean exactamente los del entrenamiento.</td></tr>
+  <tr><td><strong>En la interpolación el tipo de brazos sale del paso, no del origen</strong></td>
+      <td>Cada paso intermedio se posprocesa según lo que <em>su propia</em> condición interpolada produjo. Forzar el bloque según el origen mentiría sobre dónde ocurre la transición, que es justamente lo que la figura quiere mostrar.</td></tr>
+  <tr><td><strong>Cada skin se descarga como el PNG real de 64×64</strong></td>
+      <td>Lo que se ve está ampliado 6×; lo que se baja es el archivo que el juego acepta.</td></tr>
+</table>
+
+<h2>Manejo de errores al subir una skin</h2>
+
+<table>
+  <thead><tr><th>Caso</th><th>Qué hace la app</th></tr></thead>
+  <tr><td>Archivo que no es un PNG</td><td>Rechaza: «no se pudo decodificar el PNG»</td></tr>
+  <tr><td>Skin vieja de 64×32</td><td>Rechaza con el motivo: le falta la mitad del atlas que el modelo usa</td></tr>
+  <tr><td>Cualquier otro tamaño</td><td>Rechaza indicando la medida que encontró</td></tr>
+  <tr><td>PNG sin canal alfa</td><td>Lo convierte a RGBA opaco y <strong>avisa</strong>: el modelo nunca vio skins sin zonas transparentes, así que la reconstrucción puede salir rara</td></tr>
+</table>
+
+<p>Los cuatro se probaron con archivos construidos a propósito.</p>
+
+<h2>Verificaciones</h2>
+
+<table>
+  <thead><tr><th>Qué se probó</th><th>Resultado</th></tr></thead>
+  <tr><td><code>prod/utils.py</code> importa sin <code>dev/</code> en el path</td><td>OK — 38 funciones y clases</td></tr>
+  <tr><td><code>modelo.pth</code> carga con <code>weights_only=True</code> en un proceso limpio</td><td>OK</td></tr>
+  <tr><td>Generar: se pide <em>classic</em> y <em>slim</em>, se detecta lo pedido</td><td>OK en ambos</td></tr>
+  <tr><td>Interpolar: la transición de brazos ocurre en el medio</td><td>OK — <code>[0, 0, 0, 1, 1, 1, 1, 1]</code> en 8 pasos</td></tr>
+  <tr><td>Subir: una skin <em>classic</em> se reconstruye y se pasa a <em>slim</em> recoloreada</td><td>OK</td></tr>
+  <tr><td>Los cuatro casos de error</td><td>OK</td></tr>
+  <tr><td><code>streamlit run prod/app.py</code> levanta y responde</td><td>OK — HTTP 200, <code>/_stcore/health</code> en <code>ok</code>, sin excepciones en el log</td></tr>
+  <tr><td><code>app.py</code> se ejecuta de punta a punta sin errores de Python</td><td>OK — código de salida 0</td></tr>
+</table>
+
+<div class="nota">
+<p><strong>Lo que no se pudo verificar sin un navegador:</strong> el renderizado real de la interfaz.
+Se comprobó que el servidor levanta, que el script corre entero sin excepciones y que toda la lógica
+—generar, interpolar, reconstruir, posprocesar, manejar errores— da los resultados esperados llamada
+por llamada. Lo que queda sin probar es que los widgets se vean como se espera, y eso se cierra
+abriendo la app.</p>
+</div>
+
+<h2>Despliegue</h2>
+
+<p>En <strong>Streamlit Community Cloud</strong>, que es gratuito y lee directo del repositorio
+público. Requiere una sesión de navegador con la cuenta de GitHub, así que lo hace una persona:</p>
+
+<ol>
+  <li><code>share.streamlit.io</code> → <em>Sign in with GitHub</em>, autorizando el repo.</li>
+  <li><em>Create app</em> → <em>Deploy a public app from GitHub</em>.</li>
+  <li>Repositorio <code>sedeverino/skins-minecraft-vae</code>, branch <code>main</code>,
+      <strong>main file path <code>prod/app.py</code></strong>.</li>
+  <li>En <em>Advanced settings</em>, <strong>Python 3.12</strong>: Streamlit no soporta 3.10 desde
+      la 1.66 y el default de la plataforma puede no ser el que queremos.</li>
+  <li><em>Deploy</em>. La primera compilación tarda: instala torch.</li>
+</ol>
+
+<p>Dos cosas a tener presentes. El modelo viaja <strong>dentro del repo</strong> —58 MB—, así que no
+hay que subirlo aparte, pero el clon inicial es lento. Y el tier gratuito tiene alrededor de 1 GB de
+RAM: torch CPU más la ResNet18 entran, aunque sin mucho margen. Si el despliegue falla por memoria,
+la salida es exportar los pesos en <code>float16</code>, que deja el archivo en unos 29 MB.</p>
+
+<p>Cuando el despliegue esté hecho, la URL va en el <code>README.md</code> del repo y en
+<code>prod/README.md</code>, que es lo único que falta para cerrar la etapa.</p>
