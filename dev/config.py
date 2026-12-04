@@ -32,7 +32,11 @@ from pathlib import Path
 DIR_DEV = Path(__file__).resolve().parent
 RAIZ = DIR_DEV.parent
 
-DIR_DATA = RAIZ / "data"
+#: Raiz de todo lo que genera el pipeline. Se puede mover con la variable de
+#: entorno DIR_DATA, y hace falta en Kaggle: ahi /kaggle/working se guarda entero
+#: como output del notebook y tiene un tope de archivos, asi que las 30.000 skins
+#: del paso 1 no pueden vivir adentro. Se apunta a /kaggle/temp, que no se guarda.
+DIR_DATA = Path(os.environ.get("DIR_DATA") or (RAIZ / "data"))
 DIR_RAW = DIR_DATA / "raw"
 DIR_SKINS = DIR_DATA / "skins"
 DIR_PROCESSED = DIR_DATA / "processed"

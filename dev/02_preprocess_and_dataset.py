@@ -37,13 +37,24 @@ import os
 import sys
 from pathlib import Path
 
-if "google.colab" in sys.modules and not Path("config.py").exists():
-    if not Path("repo").exists():  # el segundo notebook de la sesion ya lo encuentra
-        os.system("git clone -q https://github.com/sedeverino/skins-minecraft-vae repo")
-    os.chdir("repo/dev")
-    os.system("pip install -q pillow pyarrow huggingface_hub")
-elif Path("../dev/config.py").exists() and not Path("config.py").exists():
-    os.chdir("../dev")  # notebook corrido desde notebooks/
+URL_REPO = "https://github.com/sedeverino/skins-minecraft-vae"
+EN_COLAB = "google.colab" in sys.modules
+EN_KAGGLE = Path("/kaggle/working").exists()  # en Kaggle NO existe google.colab
+
+if not Path("config.py").exists():
+    if EN_COLAB or EN_KAGGLE:
+        base = Path("/kaggle/working") if EN_KAGGLE else Path.cwd()
+        os.chdir(base)
+        if not (base / "repo").exists():  # el segundo notebook de la sesion ya lo encuentra
+            os.system(f"git clone -q {URL_REPO} repo")
+        os.chdir(base / "repo" / "dev")
+        os.system("pip install -q pillow pyarrow huggingface_hub")
+        if EN_KAGGLE:
+            # /kaggle/working se guarda entero al hacer Save Version: las 30.000
+            # skins del paso 1 no van ahi. /kaggle/temp es scratch, no se guarda.
+            os.environ.setdefault("DIR_DATA", "/kaggle/temp/data")
+    elif Path("../dev/config.py").exists():
+        os.chdir("../dev")  # notebook corrido desde notebooks/
 
 print("Directorio de trabajo:", Path.cwd())
 

@@ -76,13 +76,24 @@ import os
 import sys
 from pathlib import Path
 
-if "google.colab" in sys.modules and not Path("config.py").exists():
-    if not Path("repo").exists():  # el segundo notebook de la sesion ya lo encuentra
-        os.system("git clone -q https://github.com/sedeverino/skins-minecraft-vae repo")
-    os.chdir("repo/dev")
-    os.system("pip install -q pillow pyarrow huggingface_hub")
-elif Path("../dev/config.py").exists() and not Path("config.py").exists():
-    os.chdir("../dev")  # notebook corrido desde notebooks/
+URL_REPO = "https://github.com/sedeverino/skins-minecraft-vae"
+EN_COLAB = "google.colab" in sys.modules
+EN_KAGGLE = Path("/kaggle/working").exists()  # en Kaggle NO existe google.colab
+
+if not Path("config.py").exists():
+    if EN_COLAB or EN_KAGGLE:
+        base = Path("/kaggle/working") if EN_KAGGLE else Path.cwd()
+        os.chdir(base)
+        if not (base / "repo").exists():  # el segundo notebook de la sesion ya lo encuentra
+            os.system(f"git clone -q {URL_REPO} repo")
+        os.chdir(base / "repo" / "dev")
+        os.system("pip install -q pillow pyarrow huggingface_hub")
+        if EN_KAGGLE:
+            # /kaggle/working se guarda entero al hacer Save Version: las 30.000
+            # skins del paso 1 no van ahi. /kaggle/temp es scratch, no se guarda.
+            os.environ.setdefault("DIR_DATA", "/kaggle/temp/data")
+    elif Path("../dev/config.py").exists():
+        os.chdir("../dev")  # notebook corrido desde notebooks/
 
 print("Directorio de trabajo:", Path.cwd())
 
@@ -438,18 +449,47 @@ else:
         print(f"  {rel(ruta):<48} {ruta.stat().st_size / 1024**2:>7,.1f} MB")
 
 # %% [markdown]
-# ## Guardar en Drive (solo Colab)
+# ## Guardar la corrida antes de cerrar la sesion
 #
-# **El runtime de Colab se muere y se lleva `data/`.** Si esta corrida vale, hay que
-# copiar los checkpoints a Drive antes de cerrar la sesion, o se pierde el
-# entrenamiento. Descomentar y ajustar la carpeta del grupo.
+# **El runtime se muere y se lleva `data/` con el entrenamiento adentro.** Como se
+# guarda depende de la plataforma, y no son intercambiables:
+#
+# | | Como persistir | Que hay que hacer |
+# |---|---|---|
+# | **Kaggle** | *Save Version* guarda `/kaggle/working` | La celda de abajo copia los checkpoints ahi; despues, boton **Save Version** |
+# | **Colab** | Google Drive | La celda monta Drive y copia |
+# | **Local** | ya esta en el disco | nada |
+#
+# En Kaggle **no existe `google.colab.drive`**: sus Add-ons integran Google Cloud
+# Storage y BigQuery, no Drive. Y no hace falta: el mecanismo nativo es *Save
+# Version*, que publica `/kaggle/working` como output del notebook, descargable y
+# reutilizable como input de otro notebook.
+#
+# Por eso en Kaggle `data/` vive en `/kaggle/temp` (lo pone la celda de arranque):
+# si estuviera en `/kaggle/working`, cada *Save Version* intentaria guardar tambien
+# las 30.000 skins del paso 1.
 
 # %%
-# from google.colab import drive
-# drive.mount("/content/drive")
-# !mkdir -p "/content/drive/MyDrive/skins-minecraft-cvae"
-# !cp -r ../data/checkpoints "/content/drive/MyDrive/skins-minecraft-cvae/"
-# !cp -r ../data/processed  "/content/drive/MyDrive/skins-minecraft-cvae/"   # para no rehacer los pasos 1 y 2
+if EN_KAGGLE:
+    destino = Path("/kaggle/working/checkpoints")
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    os.system(f'cp -r "{config.DIR_CHECKPOINTS}" "{destino}"')
+    print(f"Copiado a {destino}. Ahora: boton 'Save Version' (Quick Save) para que quede.")
+    for f in sorted(destino.rglob("*")):
+        if f.is_file():
+            print(f"  {f.relative_to(destino).as_posix():<40} {f.stat().st_size / 1024**2:>7,.1f} MB")
+elif EN_COLAB:
+    from google.colab import drive
+
+    drive.mount("/content/drive")
+    carpeta = "/content/drive/MyDrive/skins-minecraft-cvae"
+    os.system(f'mkdir -p "{carpeta}"')
+    os.system(f'cp -r "{config.DIR_CHECKPOINTS}" "{carpeta}/"')
+    # Descomentar para no rehacer los pasos 1 y 2 en la proxima sesion (471 MB):
+    # os.system(f'cp -r "{config.DIR_PROCESSED}" "{carpeta}/"')
+    print(f"Copiado a {carpeta}")
+else:
+    print(f"Local: la corrida ya esta en {rel(config.DIR_CHECKPOINTS)}, no hay nada que copiar.")
 
 # %% [markdown]
 # ## Resumen
