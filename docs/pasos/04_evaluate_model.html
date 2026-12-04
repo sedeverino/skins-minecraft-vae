@@ -1,0 +1,200 @@
+<h1>Paso 4 — Evaluación del modelo</h1>
+<p class="subtitulo">El único lugar del pipeline donde se abre el conjunto de prueba, y una sola vez.
+Tres preguntas distintas: qué tan bien reconstruye, cuánta información usa el latente, y si respeta
+la condición que se le pide al generar.</p>
+
+<table class="ficha">
+  <tr><th>Script</th><td><code>dev/04_evaluate_model.py</code> · notebook <code>notebooks/04_evaluate_model.ipynb</code></td></tr>
+  <tr><th>Etapa</th><td>4 de 5 — evaluación del modelo entrenado</td></tr>
+  <tr><th>Corrida</th><td>4 de diciembre de 2026 &mdash; local, Windows 11, CPU (el paso no usa GPU)</td></tr>
+  <tr><th>Modelo evaluado</th><td><code>finetune</code> (E2), epoch 34 — entrenado en Kaggle con torch 2.11.0+cu130</td></tr>
+  <tr><th>Versiones</th><td>Python 3.12.1 · torch 2.5.1+cpu · numpy 2.5.5 · scikit-learn 1.6.0</td></tr>
+  <tr><th>Semilla</th><td>42</td></tr>
+  <tr><th>Duración</th><td>2 min 56 s — 2.987 skins de prueba y 2.000 generadas</td></tr>
+</table>
+
+<h2>Qué hace el paso y por qué</h2>
+
+<p>Hasta acá todas las decisiones se tomaron mirando validación. Prueba se reservó entera, y este
+paso es el único que la abre: elegir modelo o hiperparámetros comparando números de prueba
+invalidaría la evaluación, porque el conjunto dejaría de ser una muestra que el proceso nunca vio.</p>
+
+<p>La dificultad propia de evaluar un VAE condicional es que <strong>no hay una métrica</strong>.
+Un clasificador acierta o no; un generador puede reconstruir perfecto y no obedecer la condición, u
+obedecerla y producir imágenes irreconocibles. Por eso se miden tres grupos separados, y ninguno
+resume a los otros.</p>
+
+<h2>Contrato</h2>
+
+<table>
+  <thead><tr><th>Dirección</th><th>Qué</th></tr></thead>
+  <tr><td>Lee</td><td><code>data/checkpoints/&lt;corrida&gt;/mejor.pt</code> y su <code>manifest.json</code><br>
+      <code>data/processed/test.pt</code> — las skins de prueba</td></tr>
+  <tr><td>Escribe</td><td><code>data/results/metrics.json</code> — todas las métricas y el entorno<br>
+      <code>data/results/reconstrucciones.png</code> · <code>muestras.png</code> ·
+      <code>interpolacion.png</code> · <code>matriz_confusion.png</code></td></tr>
+</table>
+
+<p>Parámetros por variable de entorno: <code>CORRIDA</code> (qué checkpoint evaluar, por defecto
+<code>finetune</code>), <code>N_MUESTRAS</code>, <code>TAM_BATCH</code> y <code>N_MAX</code>. No pisa
+destinos.</p>
+
+<h2>1. Reconstrucción y espacio latente</h2>
+
+<p>Se recorre prueba entera reconstruyendo con <code>mu</code> y no con una muestra de la posterior
+—una reconstrucción tiene que ser reproducible—, que es exactamente lo que hizo el paso 3 al validar.
+Por eso la pérdida de abajo es <strong>directamente comparable</strong> con la de validación.</p>
+
+<table>
+  <thead><tr><th>Métrica</th><th>Valor</th><th>Qué significa</th></tr></thead>
+  <tr><td>Pérdida con <code>β = 1</code></td><td><strong>433,43</strong></td><td>385,53 de reconstrucción + 47,90 de KL. Validación había dado 438,29</td></tr>
+  <tr><td>MSE del RGB por píxel</td><td>0,02245</td><td>RMSE de <strong>38,2</strong> sobre 255: el color se equivoca en unos 38 niveles en promedio</td></tr>
+  <tr><td>MAE del alfa</td><td>14,1 de 255</td><td>La transparencia se recupera bastante mejor que el color</td></tr>
+  <tr><td>Unidades activas</td><td>128 de 128</td><td>Varianza de <code>mu</code> &gt; 0,01 en todas. Descarta el colapso del posterior</td></tr>
+  <tr><td>Concentración del KL</td><td>16 / 50 / 77</td><td>Dimensiones que acumulan el 50 %, el 80 % y el 90 % del KL</td></tr>
+</table>
+
+<div class="nota">
+<p><strong>Prueba dio mejor que validación</strong> (433,43 contra 438,29, un 1,1 % menos). No hay
+rastro de sobreajuste: el modelo generaliza a skins que nunca vio tan bien como a las que usó para
+elegir el epoch. La diferencia es demasiado chica para leerla como que prueba sea «más fácil»; lo
+que sostiene es que las dos particiones son muestras equivalentes, que es lo que el split por hash
+tenía que garantizar.</p>
+</div>
+
+<h3>Por qué «128 de 128 unidades activas» dice menos de lo que parece</h3>
+
+<p>El umbral de <code>config.py</code> es <code>var(mu) &gt; 0,01</code> y la dimensión menos usada
+tiene 0,0503: todas lo pasan, y con holgura. Pero ese criterio solo sirve para <strong>descartar el
+colapso</strong>, no para medir cuánto se usa el latente. Una dimensión puede pasar el umbral y
+aportar casi nada.</p>
+
+<p>Lo que lo cuenta de verdad es cómo se reparte el KL, y ahí el panorama es otro: <strong>16
+dimensiones se llevan la mitad</strong> de la información y hacen falta 77 para llegar al 90 %. El
+KL por dimensión va de 2,047 en la más usada a 0,031 en la menos. Con umbrales más exigentes el
+conteo cae a 117 (con 0,1) y a 28 (con 0,5). El <code>metrics.json</code> guarda las dos lecturas, en
+vez de publicar solo la que suena mejor.</p>
+
+<h2>2. Fidelidad a la condición <code>is_slim</code></h2>
+
+<p>Un VAE no clasifica, pero <code>is_slim</code> es binaria y se puede medir: se generan 2.000 skins
+desde <code>z ~ N(0, I)</code> —1.000 pidiendo classic y 1.000 pidiendo slim, con colores medios
+tomados de las skins de prueba—, se detecta el tipo de brazos en lo generado con <strong>la misma
+regla</strong> del paso 2, y se compara con lo que se pidió.</p>
+
+<table>
+  <thead><tr><th>Accuracy</th><th>F1 macro</th><th>MCC</th><th>Precision macro</th><th>Recall macro</th></tr></thead>
+  <tr><td><strong>0,9980</strong></td><td><strong>0,9980</strong></td><td><strong>0,9960</strong></td><td><strong>0,9980</strong></td><td><strong>0,9980</strong></td></tr>
+</table>
+
+<figure>
+  <img src="../../data/results/matriz_confusion.png" alt="Matriz de confusión de is_slim">
+  <figcaption>Los cuatro errores están todos del mismo lado: se pidió classic y salió slim. Cuando se
+    pide slim, el modelo acierta las 1.000 veces.</figcaption>
+</figure>
+
+<div class="aviso">
+<p><strong>Se mide sobre la salida cruda del decoder, no sobre la posprocesada.</strong> Es la
+diferencia entre medir algo y fabricarlo: <code>posprocesar(img, is_slim=True)</code>
+<em>fuerza</em> el bloque de la regla a transparente, así que evaluar ahí daría 100 % de aciertos en
+la mitad slim <strong>por construcción</strong>, sin que el modelo hubiera aprendido nada. La salida
+cruda es la única que responde la pregunta real.</p>
+</div>
+
+<h3>Una accuracy casi perfecta hay que mirarla con desconfianza</h3>
+
+<p>0,998 puede significar que el modelo aprendió la regla, o que está raspando el umbral y basta un
+cambio mínimo para que se derrumbe. Por eso se mide también <strong>con cuánto margen</strong> se
+decide: la regla exige que todos los píxeles del bloque tengan alfa por debajo de 0,5, así que el
+máximo del bloque es el valor que de verdad decide.</p>
+
+<table>
+  <thead><tr><th>Lo que se pidió</th><th>Alfa máximo del bloque</th><th>p5 — p95</th></tr></thead>
+  <tr><td>classic</td><td>mediana <strong>0,997</strong></td><td>0,954 — 0,999</td></tr>
+  <tr><td>slim</td><td>mediana <strong>0,003</strong></td><td>0,001 — 0,032</td></tr>
+</table>
+
+<p>El umbral está en 0,5 y las dos distribuciones viven pegadas a los extremos opuestos: no hay
+ambigüedad. El modelo no está decidiendo por poco, aprendió que ese bloque se apaga o se enciende.</p>
+
+<p>La columna posprocesada da <strong>idéntica</strong> (0,9980), y tiene explicación: el
+posprocesamiento solo fuerza el bloque cuando se pidió slim, y ahí el modelo ya acertaba las 1.000
+veces, así que no corrige nada; y los cuatro errores son pedidos classic, donde el posprocesamiento
+no toca el bloque. La asimetría también tiene sentido: dejar el bloque transparente es más fácil que
+rellenarlo de forma consistente.</p>
+
+<h2>3. Fidelidad del color medio</h2>
+
+<p>Error absoluto medio, en escala 0–255, entre el color medio que se pidió y el que de verdad tiene
+la skin generada, medido ponderado por alfa con la misma función del paso 2.</p>
+
+<table>
+  <thead><tr><th>Medida</th><th>Crudo</th><th>Posprocesado</th></tr></thead>
+  <tr><td>MAE</td><td><strong>15,54</strong> de 255 (6,1 %)</td><td><strong>12,14</strong> de 255</td></tr>
+  <tr><td>Por canal</td><td>r 14,79 · g 17,16 · b 14,66</td><td>—</td></tr>
+  <tr><td>Percentil 90</td><td>31,88</td><td>—</td></tr>
+  <tr><td>Peor caso</td><td>101,54</td><td>—</td></tr>
+</table>
+
+<p>El color se respeta razonablemente: un error de 15 niveles sobre 255 es una diferencia de tono
+perceptible pero menor. Dos cosas que conviene no pasar por alto. La primera es que el
+posprocesamiento <strong>mejora</strong> el color (12,14 contra 15,54): al binarizar el alfa
+desaparecen los píxeles semitransparentes, que arrastraban el promedio ponderado hacia valores que
+nadie pidió. La segunda es que el peor caso es de 101 niveles, así que hay skins donde la condición
+de color directamente no se cumple; con un percentil 90 en 31,88, es una cola, no el comportamiento
+típico.</p>
+
+<p>Los colores que se piden salen de las skins de prueba y no de un uniforme sobre el cubo RGB:
+pedirle al modelo colores que el dataset nunca tuvo mediría extrapolación, que es una pregunta
+distinta y más dura que la que se quiere responder acá.</p>
+
+<h2>Las figuras</h2>
+
+<figure>
+  <img src="../../data/results/reconstrucciones.png" alt="Reconstrucciones">
+  <figcaption>Ocho skins de prueba: original arriba, reconstrucción abajo. La estructura del atlas y
+    el patrón de transparencia se conservan; el detalle fino se pierde.</figcaption>
+</figure>
+
+<p>Las reconstrucciones salen <strong>borrosas</strong>, y es inherente a la decisión de usar MSE
+como término de reconstrucción: ante la duda entre dos píxeles plausibles, el error cuadrático
+premia el promedio de los dos. En pixel art eso se nota más que en fotos, porque no hay texturas
+suaves donde esconderlo. Una pérdida perceptual o adversaria lo atacaría, al costo de complicar un
+trabajo cuyo objetivo es el fine-tuning, no el estado del arte en generación.</p>
+
+<figure>
+  <img src="../../data/results/muestras.png" alt="Muestras por condición">
+  <figcaption>Generadas desde ruido con colores fijos, classic arriba y slim abajo, ya
+    posprocesadas. El color pedido se respeta de forma clara y visible.</figcaption>
+</figure>
+
+<figure>
+  <img src="../../data/results/interpolacion.png" alt="Interpolación">
+  <figcaption>Entre una skin classic y una slim de prueba, interpolando latente <strong>y</strong>
+    condición a la vez. Si se interpolara solo <code>z</code>, el tipo de brazos y el color saltarían
+    de golpe en el medio de la secuencia.</figcaption>
+</figure>
+
+<p>Las generadas desde ruido puro son bastante más ruidosas que las reconstrucciones. Es coherente
+con el estado del modelo: el entrenamiento se cortó sin converger (ver el resumen del paso 3), y
+muestrear la prior es la tarea más exigente de las tres.</p>
+
+<h2>Verificaciones y errores conocidos</h2>
+
+<p>El script no se conforma con terminar en 0: junta todos los chequeos que fallan y los reporta
+juntos, para ver el panorama completo y no solo el primer problema. Los cinco pasaron:</p>
+
+<table>
+  <thead><tr><th>Chequeo</th><th>Resultado</th></tr></thead>
+  <tr><td>La pérdida de prueba no se aparta más del 25 % de la de validación</td><td>&minus;1,1 %</td></tr>
+  <tr><td>Hay al menos una unidad activa</td><td>128 de 128</td></tr>
+  <tr><td>El KL de prueba no es casi nulo</td><td>47,90</td></tr>
+  <tr><td>Se midieron tantas skins generadas como se pidieron</td><td>2.000</td></tr>
+  <tr><td>Todos los errores de color son finitos</td><td>sí</td></tr>
+</table>
+
+<p><strong>Lo que esta evaluación no cubre.</strong> Mide un solo modelo: la comparación E0 / E1 / E2
+que justifica el preentrenamiento necesita correr el paso 4 sobre los otros dos checkpoints, con
+<code>CORRIDA=scratch</code> y <code>CORRIDA=frozen</code>. Y las métricas de calidad perceptual
+—si una skin generada «parece» una skin— no se miden: el MSE y el KL no capturan eso, y las figuras
+son lo único que hay al respecto.</p>

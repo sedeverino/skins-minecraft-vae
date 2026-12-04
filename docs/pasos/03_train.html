@@ -1,0 +1,170 @@
+<h1>Paso 3 — Entrenamiento del CVAE con fine-tuning</h1>
+<p class="subtitulo">Lo que la cátedra pide que se demuestre: una ResNet18 preentrenada en ImageNet
+ajustada en dos fases para que sirva de encoder de un autoencoder variacional condicional. Es el
+único paso del pipeline que necesita GPU.</p>
+
+<table class="ficha">
+  <tr><th>Script</th><td><code>dev/03_train.py</code> · notebook <code>notebooks/03_train.ipynb</code></td></tr>
+  <tr><th>Etapa</th><td>3 de 5 — entrenamiento y fine-tuning</td></tr>
+  <tr><th>Corrida</th><td>4 de diciembre de 2026, 16:39 (UTC) &mdash; <strong>Kaggle</strong>, GPU Tesla T4, precisión mixta activa</td></tr>
+  <tr><th>Versiones</th><td>Python 3.13.16 · torch 2.11.0+cu130 · torchvision 0.26.0+cu130 · numpy 2.1.3</td></tr>
+  <tr><th>Semilla</th><td>42</td></tr>
+  <tr><th>Duración</th><td>6 min 33 s — 35 epochs (fase 1 ≈ 8 s/epoch · fase 2 ≈ 15 s/epoch)</td></tr>
+</table>
+
+<h2>Qué hace el paso y por qué</h2>
+
+<p>Un VAE entrenado desde cero <strong>no cumple la consigna</strong>, que pide como mínimo
+fine-tuning de un modelo preentrenado. La salida de este paso no es solo un modelo que funcione: es
+la <em>evidencia</em> de que el preentrenamiento y el ajuste aportan algo, y por eso el script está
+armado alrededor de tres experimentos comparables y no de una sola corrida.</p>
+
+<table>
+  <thead><tr><th><code>EXPERIMENTO</code></th><th>Encoder</th><th>Entrenamiento</th></tr></thead>
+  <tr><td><code>scratch</code> (E0)</td><td>ResNet18 con <code>weights=None</code></td><td>Completo, un solo learning rate — es el <em>baseline</em></td></tr>
+  <tr><td><code>frozen</code> (E1)</td><td>Preentrenado</td><td>Solo fase 1: encoder congelado, se entrenan cabezas y decoder</td></tr>
+  <tr><td><code>finetune</code> (E2)</td><td>Preentrenado</td><td>Fase 1 + fase 2: se descongela todo con learning rate 10× más bajo</td></tr>
+</table>
+
+<p>Este documento describe la corrida de <strong>E2</strong>, que es la que produjo el modelo que
+evalúa el paso 4.</p>
+
+<h2>Contrato</h2>
+
+<table>
+  <thead><tr><th>Dirección</th><th>Qué</th></tr></thead>
+  <tr><td>Lee</td><td><code>data/processed/train.pt</code> y <code>val.pt</code> — los tensores del paso 2</td></tr>
+  <tr><td>Escribe</td><td><code>data/checkpoints/&lt;corrida&gt;/mejor.pt</code> — el mejor checkpoint<br>
+      <code>data/checkpoints/&lt;corrida&gt;/history.json</code> — pérdida, reconstrucción y KL por epoch<br>
+      <code>data/checkpoints/&lt;corrida&gt;/manifest.json</code> — parámetros, versiones, resultados<br>
+      <code>data/checkpoints/&lt;corrida&gt;/curvas.png</code> — las curvas de entrenamiento</td></tr>
+</table>
+
+<p>Parámetros por variable de entorno: <code>EXPERIMENTO</code>, <code>BETA</code>,
+<code>LATENT_DIM</code>, <code>TAM_BATCH</code>, <code>EPOCHS_FASE1</code>,
+<code>EPOCHS_FASE2</code>, <code>LR_FASE1</code>, <code>LR_FASE2</code>, <code>ETIQUETA</code> y
+<code>SMOKE</code>. La carpeta de salida es <code>&lt;experimento&gt;[_&lt;etiqueta&gt;]</code>, y el
+paso aborta si ya existe: repetir un experimento con otros hiperparámetros exige una
+<code>ETIQUETA</code>.</p>
+
+<div class="nota">
+<p><strong>El conjunto de prueba no se abre acá.</strong> El paso 3 solo ve train y validación. La
+selección del mejor epoch se hace con validación, y prueba se mira una única vez, en el paso 4.</p>
+</div>
+
+<h2>El modelo</h2>
+
+<p>Vive en <code>dev/model_utils.py</code>, no en este script, porque el paso 4, el paso 5 y la app
+necesitan exactamente la misma definición. Son <strong>15.188.932 parámetros</strong>:</p>
+
+<table>
+  <thead><tr><th>Parte</th><th>Parámetros</th><th>Qué es</th></tr></thead>
+  <tr><td>Encoder (ResNet18)</td><td>11.179.648</td><td><code>conv1</code> adaptada a 4 canales, sin <code>maxpool</code>, sin <code>fc</code></td></tr>
+  <tr><td>Cabezas <code>mu</code> / <code>logvar</code></td><td>132.352</td><td>De los 512 del pooling global, concatenados con la condición, a 128 dimensiones</td></tr>
+  <tr><td>Decoder</td><td>3.876.932</td><td><code>[z, c]</code> → 512×4×4 → cuatro <code>ConvTranspose2d</code> → 64×64 RGBA</td></tr>
+</table>
+
+<p>Tres adaptaciones que no son cosméticas:</p>
+
+<ul>
+  <li><strong><code>conv1</code> de 4 canales.</strong> Las skins son RGBA y la transparencia es
+      información: dice qué partes del atlas se usan. Se copian los filtros preentrenados de RGB y el
+      canal alfa se inicializa con el promedio de esos filtros, para no arrancar de ruido.</li>
+  <li><strong>Sin <code>maxpool</code>.</strong> Con entradas de 64×64 el stem de ResNet reduce
+      demasiado rápido y el pixel art pierde el detalle. Sin él, el mapa final es de 4×4×512.</li>
+  <li><strong>BatchNorm en <code>eval</code> mientras el encoder está congelado.</strong> Si no, las
+      estadísticas móviles se siguen actualizando y el encoder «congelado» igual cambia.</li>
+</ul>
+
+<h2>Decisiones y alternativas descartadas</h2>
+
+<table>
+  <thead><tr><th>Decisión</th><th>Por qué, y qué se descartó</th></tr></thead>
+  <tr><td><strong>Dos fases con learning rate distinto</strong><br><span class="k">20 epochs a 1e&minus;3, 15 a 1e&minus;4</span></td>
+      <td>Descongelar desde el epoch 0 con un learning rate alto destruye los filtros preentrenados antes de que el decoder sepa hacer nada: el gradiente que llega al encoder en ese momento es ruido. Primero se entrena lo que está vacío (cabezas y decoder), y recién después se ajusta todo con un paso 10× más chico.</td></tr>
+  <tr><td><strong>Calentamiento lineal de <code>β</code></strong><br><span class="k">de 0 a 1 en 5 epochs</span></td>
+      <td>Con <code>β = 1</code> desde el arranque, el camino más corto para bajar la pérdida es apagar el latente: el KL se va a cero y el VAE deja de ser generativo. Es el colapso del posterior, y el calentamiento es la defensa estándar.</td></tr>
+  <tr><td><strong>Selección siempre con <code>β = 1</code></strong></td>
+      <td>Se entrene con el <code>β</code> que sea, el mejor epoch se elige con la pérdida de validación calculada a <code>β = 1</code>. Si no, una corrida con <code>β = 0,5</code> tendría una pérdida más baja <em>solo</em> por penalizar menos el KL, y las corridas no serían comparables entre sí. Desempate por el MSE de reconstrucción.</td></tr>
+  <tr><td><strong>La reconstrucción se suma, no se promedia</strong></td>
+      <td>El MSE se suma sobre los 4×64×64 valores de cada imagen. Promediar por píxel equivale a dividir ese término por 16.384 y dejaría al KL dominando la pérdida, con <code>β = 1</code> significando algo completamente distinto.</td></tr>
+  <tr><td><strong>Precisión mixta, pero la pérdida en <code>float32</code></strong></td>
+      <td><code>autocast</code> acelera las convoluciones, pero la suma de 16.384 cuadrados en <code>float16</code> pierde precisión y el <code>exp</code> del KL se va a infinito. Las dos cosas se calculan explícitamente en <code>float32</code>.</td></tr>
+  <tr><td><strong><code>SMOKE=1</code></strong></td>
+      <td>Un epoch, 256 skins, CPU, sin escribir checkpoint. Existe porque este es el único paso que no se puede correr sin GPU: sin la prueba de humo, un error de tipeo recién aparecería en Kaggle.</td></tr>
+  <tr><td><strong>Sin data augmentation</strong></td>
+      <td>Un espejado o una rotación del atlas no produce una skin válida: cada región tiene un significado fijo (cabeza, torso, brazo derecho). La transformación que en otro dominio sería gratis, acá genera basura.</td></tr>
+</table>
+
+<h2>Resultados de la corrida</h2>
+
+<table>
+  <thead><tr><th>Parámetro</th><th>Valor</th></tr></thead>
+  <tr><td>Datos</td><td>24.043 de entrenamiento · 2.970 de validación (prueba no se abre)</td></tr>
+  <tr><td>Latente · <code>β</code> · batch</td><td>128 dimensiones · 1,0 con calentamiento en 5 epochs · 128</td></tr>
+  <tr><td>Fase 1</td><td>20 epochs, lr 1e&minus;3, encoder congelado — <strong>4.009.284</strong> parámetros entrenables</td></tr>
+  <tr><td>Fase 2</td><td>15 epochs, lr 1e&minus;4, todo descongelado — <strong>15.188.932</strong> entrenables</td></tr>
+  <tr><td>Mejor epoch</td><td><strong>34</strong> (fase 2) — pérdida de validación con <code>β = 1</code>: <strong>438,29</strong> = 390,27 de reconstrucción + 48,02 de KL</td></tr>
+</table>
+
+<figure>
+  <img src="../../data/checkpoints/finetune/curvas.png" alt="Curvas de entrenamiento">
+  <figcaption>Pérdida total, reconstrucción y KL por epoch. El salto del epoch 20 es el cambio de
+    fase: ahí se descongela el encoder.</figcaption>
+</figure>
+
+<h3>Las dos cosas que había que mirar</h3>
+
+<p><strong>El fine-tuning aporta, y se ve de un epoch al otro.</strong> La validación venía estancada
+alrededor de 680 al final de la fase 1 y cae a 609,5 en el primer epoch con el encoder descongelado:
+<strong>&minus;73 puntos en un solo epoch</strong>, y de ahí sigue bajando parejo hasta 438,3. Ese
+escalón es la respuesta empírica a si convenía descongelar.</p>
+
+<table>
+  <thead><tr><th>Epoch</th><th>Fase</th><th>Validación <code>β = 1</code></th><th>Reconstrucción</th><th>KL</th></tr></thead>
+  <tr><td>0</td><td>1</td><td>955,7</td><td>816,8</td><td>138,9</td></tr>
+  <tr><td>19</td><td>1 — última</td><td>682,6</td><td>633,1</td><td>49,6</td></tr>
+  <tr><td>20</td><td>2 — primera</td><td><strong>609,5</strong></td><td>564,6</td><td>44,8</td></tr>
+  <tr><td>34</td><td>2 — mejor</td><td><strong>438,3</strong></td><td>390,3</td><td>48,0</td></tr>
+</table>
+
+<p><strong>El posterior no colapsó.</strong> El KL arranca en 138,9 durante el calentamiento, se
+asienta entre 38 y 51 y cierra en 48,0. Nunca se acercó a cero, así que el latente está transportando
+información. El paso 4 lo confirma por otra vía: las 128 dimensiones quedan activas.</p>
+
+<h2>Verificaciones y errores conocidos</h2>
+
+<div class="aviso">
+<p><strong>El mejor epoch es el último, y eso es una limitación, no un logro.</strong> La validación
+mejoró en <em>todos</em> los epochs de la fase 2, incluido el 34. El entrenamiento no convergió: se
+quedó sin epochs. No hay señal de sobreajuste —entrenamiento y validación bajan juntas, y validación
+va por debajo— así que alargar la fase 2 casi con seguridad mejora el modelo. A 6,5 minutos por
+corrida, el costo de comprobarlo es trivial, y queda como el siguiente experimento.</p>
+</div>
+
+<p><strong>Un bug encontrado al traer el checkpoint</strong>, y corregido. El script guardaba
+<code>torch.__version__</code> dentro del <code>.pt</code>, y eso no es un <code>str</code> sino un
+<code>TorchVersion</code>. El unpickler seguro rechaza cualquier clase que no esté en su lista, así
+que el archivo <strong>no abría con <code>weights_only=True</code></strong> — justo la guarda de la
+que dependen el paso 5 y la app, que no puede bajarla para cargar el modelo. Se arregló con
+<code>str()</code> en <code>03_train.py</code> y en <code>config.py</code>; para seguir leyendo los
+checkpoints ya entrenados sin repetir la corrida, <code>model_utils.cargar_checkpoint()</code> admite
+explícitamente esa clase, que al heredar de <code>str</code> no compromete la guarda.</p>
+
+<p><strong>La precisión mixta solo se pudo verificar en la corrida real.</strong> La rama de
+<code>autocast</code> y <code>GradScaler</code> únicamente se activa con CUDA, así que la prueba de
+humo local corre siempre con <code>amp: false</code>. El manifiesto de esta corrida registra
+<code>amp: true</code>: funcionó, pero no estaba verificado antes de ejecutarla.</p>
+
+<p><strong>Determinismo.</strong> Semillas fijas para <code>random</code>, <code>numpy</code>,
+<code>torch</code> y <code>torch.cuda</code>, y <code>cudnn.deterministic</code>. Aun así, en GPU
+puede quedar una variación mínima entre corridas por el orden de reducción de los kernels: se declara,
+no se esconde.</p>
+
+<div class="nota">
+<p><strong>Evidencia pendiente.</strong> El PDF de <code>docs/corridas/03_train.pdf</code> sale del
+notebook ejecutado, y esta corrida fue en Kaggle. Los PDF se imprimen siempre en una máquina local
+—en el runtime de la nube no hay Chrome headless—, así que hay que bajar el <code>.ipynb</code>
+ejecutado y generarlo acá. Los tres experimentos E0/E1/E2 todavía no se corrieron todos: este
+documento cubre E2.</p>
+</div>
