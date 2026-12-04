@@ -733,10 +733,36 @@ Hecho:
   condición, posprocesamiento y figuras; solo numpy y Pillow) y `model_utils.py` (el CVAE, la pérdida,
   el `Dataset`, y generar / reconstruir / interpolar; todo lo que es torch). No llevan notebook: son
   librerías, no pasos (ver la sección 5), y se documentan dentro del resumen de los pasos que los usan.
+- **Los cinco pasos del pipeline**, cada uno con su script en `dev/`, su notebook generado y limpio,
+  su resumen en `docs/pasos/` y su evidencia en `docs/corridas/`. Corren de punta a punta.
+- **Cuatro entrenamientos** en Kaggle con una T4: E1 `frozen` (val 682,62), E2 `finetune` (438,29),
+  E2′ `finetune` con la fase 2 alargada a 30 epochs (399,05) y E0 `scratch` (365,91). El resultado
+  está en el resumen del paso 3: el fine-tuning aporta mucho sobre el encoder congelado, pero con el
+  mismo presupuesto de epochs el modelo **sin preentrenar reconstruye mejor**. El paso 4 lo matiza:
+  E2 respeta mejor la condición de color (15,54 contra 21,25 de error), que es lo que controla el
+  usuario de la app.
+- **Evaluación sobre prueba** de E2 y E0 (`data/results/` y `data/results/scratch/`). De E2:
+  pérdida 433,43, `is_slim` con accuracy 0,998 y MCC 0,996, error de color 15,5 de 255.
+- **`prod/` completo y desplegado:** `app.py`, `utils.py` (copia de los módulos de `dev/`),
+  `modelo.pth` (E2, 58 MB) y `README.md`. En
+  **<https://skins-minecraft-vae-redes-neuronales-utn-frm.streamlit.app/>**.
+- **El documento general**, 34 páginas, ensamblado con los siete fragmentos.
 
 Pendiente, en orden:
 
-1. Los cinco scripts, cada uno con su notebook generado, su resumen y su evidencia.
-2. `prod/app.py`, `prod/utils.py` y `prod/README.md`, con su resumen de la etapa de la app.
-3. Deploy en Streamlit Cloud, con la URL en el README.
-4. Presentación final.
+1. **Poner la app en público.** Hoy redirige a `/-/login`: está desplegada como privada, así que
+   quien abra el link sin sesión autorizada no la ve. Se cambia en *Settings > Sharing*.
+2. **Recuperar los checkpoints que no llegaron a disco.** De E1 `frozen` solo hay números de
+   validación —su carpeta traía por error el checkpoint de `scratch`— y el de E2′ `f2largo` se
+   perdió al bajarlo de Kaggle. Por eso se exportó E2 `finetune` (438,29) y no E2′ (399,05), que es
+   el mejor de los ajustados. Recuperarlo es volver a correr ese notebook y el paso 5.
+3. Presentación final.
+
+Dos deudas conocidas, anotadas donde corresponde:
+
+- El entrenamiento de E2 **no convergió**: su mejor epoch fue el último. Alargar la fase 2 mejora,
+  como mostró E2′.
+- `prod/requirements.txt` pinea torch 2.5.1+cpu y no la versión que guardó el checkpoint
+  (2.11.0+cu130, la de Kaggle), contra lo que dice la sección 3. El motivo está escrito en el propio
+  archivo: el entrenamiento fue en CUDA y la app corre en CPU, así que la rueda no podía coincidir, y
+  2.5.1+cpu es la que la prueba de humo del paso 5 verificó cargando este modelo.

@@ -70,7 +70,7 @@ streamlit run prod/app.py
 Corre en CPU y no descarga nada de internet: el encoder se construye con `weights=None` y los pesos
 salen de `prod/modelo.pth`. Ver **[`prod/README.md`](prod/README.md)** para el detalle.
 
-**Desplegada en:** _pendiente de publicar en Streamlit Community Cloud._
+**Desplegada en:** <https://skins-minecraft-vae-redes-neuronales-utn-frm.streamlit.app/>
 
 ## Resultados
 

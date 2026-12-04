@@ -16,6 +16,8 @@ prod/
 └── README.md
 ```
 
+**App desplegada:** <https://skins-minecraft-vae-redes-neuronales-utn-frm.streamlit.app/>
+
 ## Correrla
 
 Hace falta **Python 3.11 o 3.12** (Streamlit no soporta 3.10 desde la 1.66).
