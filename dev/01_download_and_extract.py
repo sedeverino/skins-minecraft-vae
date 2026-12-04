@@ -40,7 +40,8 @@ import sys
 from pathlib import Path
 
 if "google.colab" in sys.modules and not Path("config.py").exists():
-    os.system("git clone -q https://github.com/sedeverino/skins-minecraft-vae repo")
+    if not Path("repo").exists():  # el segundo notebook de la sesion ya lo encuentra
+        os.system("git clone -q https://github.com/sedeverino/skins-minecraft-vae repo")
     os.chdir("repo/dev")
     os.system("pip install -q pillow pyarrow huggingface_hub")
 elif Path("../dev/config.py").exists() and not Path("config.py").exists():
