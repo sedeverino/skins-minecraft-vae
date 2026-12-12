@@ -169,6 +169,10 @@ USAR_AMP = True
 #: SMOKE=1: un epoch sobre un subconjunto chico, en CPU y sin escribir checkpoint.
 #: Es la unica forma de verificar el paso 3 sin GPU (AGENTS.md, seccion 5).
 SMOKE = False
+
+#: EXPORTAR_ZIP=1: al terminar, el paso 3 empaqueta la carpeta de ESA corrida en
+#: `paso3_<corrida>_<fecha>.zip` y lo verifica, para bajarlo de Kaggle o Colab.
+EXPORTAR_ZIP = True
 SMOKE_N = 256
 SMOKE_EPOCHS = 1
 SMOKE_BATCH = 32
