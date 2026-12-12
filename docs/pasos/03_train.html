@@ -37,13 +37,16 @@ evalúa el paso 4.</p>
   <tr><td>Escribe</td><td><code>data/checkpoints/&lt;corrida&gt;/mejor.pt</code> — el mejor checkpoint<br>
       <code>data/checkpoints/&lt;corrida&gt;/history.json</code> — pérdida, reconstrucción y KL por epoch<br>
       <code>data/checkpoints/&lt;corrida&gt;/manifest.json</code> — parámetros, versiones, resultados<br>
-      <code>data/checkpoints/&lt;corrida&gt;/curvas.png</code> — las curvas de entrenamiento</td></tr>
+      <code>data/checkpoints/&lt;corrida&gt;/curvas.png</code> — las curvas de entrenamiento<br>
+      <code>paso3_&lt;corrida&gt;_&lt;fecha&gt;.zip</code> — esa misma carpeta empaquetada para
+      bajarla: en <code>/kaggle/working/</code> (Kaggle), en <code>/content/</code> y en Drive
+      (Colab), o en <code>data/</code> (local)</td></tr>
 </table>
 
 <p>Parámetros por variable de entorno: <code>EXPERIMENTO</code>, <code>BETA</code>,
 <code>LATENT_DIM</code>, <code>TAM_BATCH</code>, <code>EPOCHS_FASE1</code>,
-<code>EPOCHS_FASE2</code>, <code>LR_FASE1</code>, <code>LR_FASE2</code>, <code>ETIQUETA</code> y
-<code>SMOKE</code>. La carpeta de salida es <code>&lt;experimento&gt;[_&lt;etiqueta&gt;]</code>, y el
+<code>EPOCHS_FASE2</code>, <code>LR_FASE1</code>, <code>LR_FASE2</code>, <code>ETIQUETA</code>,
+<code>EXPORTAR_ZIP</code> y <code>SMOKE</code>. La carpeta de salida es <code>&lt;experimento&gt;[_&lt;etiqueta&gt;]</code>, y el
 paso aborta si ya existe: repetir un experimento con otros hiperparámetros exige una
 <code>ETIQUETA</code>.</p>
 
@@ -92,6 +95,8 @@ necesitan exactamente la misma definición. Son <strong>15.188.932 parámetros</
       <td><code>autocast</code> acelera las convoluciones, pero la suma de 16.384 cuadrados en <code>float16</code> pierde precisión y el <code>exp</code> del KL se va a infinito. Las dos cosas se calculan explícitamente en <code>float32</code>.</td></tr>
   <tr><td><strong><code>SMOKE=1</code></strong></td>
       <td>Un epoch, 256 skins, CPU, sin escribir checkpoint. Existe porque este es el único paso que no se puede correr sin GPU: sin la prueba de humo, un error de tipeo recién aparecería en Kaggle.</td></tr>
+  <tr><td><strong>Un zip verificado por corrida</strong><br><span class="k"><code>paso3_&lt;corrida&gt;_&lt;fecha&gt;.zip</code></span></td>
+      <td>La versión anterior copiaba <em>todo</em> <code>data/checkpoints/</code> a <code>/kaggle/working</code> con <code>cp -r</code>: a partir de la segunda corrida en la misma sesión anidaba las copias y mezclaba experimentos. Ahora la última celda empaqueta solo la carpeta de la corrida, con un nombre que sale de <code>EXPERIMENTO</code>, <code>ETIQUETA</code> y la fecha, así que sirve igual para los cuatro experimentos sin editar nada y dos corridas nunca se pisan.</td></tr>
   <tr><td><strong>Sin data augmentation</strong></td>
       <td>Un espejado o una rotación del atlas no produce una skin válida: cada región tiene un significado fijo (cabeza, torso, brazo derecho). La transformación que en otro dominio sería gratis, acá genera basura.</td></tr>
 </table>
@@ -191,6 +196,17 @@ que dependen el paso 5 y la app, que no puede bajarla para cargar el modelo. Se 
 <code>str()</code> en <code>03_train.py</code> y en <code>config.py</code>; para seguir leyendo los
 checkpoints ya entrenados sin repetir la corrida, <code>model_utils.cargar_checkpoint()</code> admite
 explícitamente esa clase, que al heredar de <code>str</code> no compromete la guarda.</p>
+
+<p><strong>El zip se verifica antes de darlo por bueno.</strong> Los checkpoints de E1 y E2′ se
+perdieron porque nada controlaba qué había adentro de lo que se bajaba de Kaggle: tres zip con nombres
+distintos resultaron el mismo archivo. Ahora la celda de exportación reabre el zip y comprueba que esté
+sano, que traiga exactamente los cuatro archivos de <code>&lt;corrida&gt;/</code>, que
+<code>mejor.pt</code> cargue con <code>weights_only=True</code> y que el experimento y la pérdida de
+validación del manifiesto y del checkpoint sean los de la corrida que acaba de terminar; si algo no
+coincide, aborta. Imprime además el MD5, que dos corridas distintas no pueden repetir. Se probó en
+local contra el checkpoint de <code>scratch</code> (lo acepta) y pidiéndole que lo valide como si
+fuera de otro experimento (lo rechaza). La corrida del 4 de diciembre es anterior a esta celda: su
+evidencia no la muestra.</p>
 
 <p><strong>La precisión mixta solo se pudo verificar en la corrida real.</strong> La rama de
 <code>autocast</code> y <code>GradScaler</code> únicamente se activa con CUDA, así que la prueba de
