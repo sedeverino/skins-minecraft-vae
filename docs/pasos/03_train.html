@@ -147,7 +147,7 @@ así que la pérdida de validación con <code>β = 1</code> es comparable entre 
   <thead><tr><th>Experimento</th><th>Encoder</th><th>Epochs</th><th>Mejor epoch</th><th>Validación <code>β = 1</code></th></tr></thead>
   <tr><td>E1 <code>frozen</code></td><td>Preentrenado, congelado</td><td>20</td><td>19</td><td>682,62</td></tr>
   <tr><td>E2 <code>finetune</code></td><td>Preentrenado, ajustado</td><td>20 + 15</td><td>34</td><td>438,29</td></tr>
-  <tr><td>E2′ <code>f2largo</code></td><td>Preentrenado, ajustado</td><td>20 + 30</td><td>49</td><td>399,05</td></tr>
+  <tr><td>E2′ <code>finetune_f2_largo</code></td><td>Preentrenado, ajustado</td><td>20 + 30</td><td>49</td><td>399,05</td></tr>
   <tr><td><strong>E0 <code>scratch</code></strong></td><td>Sin preentrenar</td><td>35</td><td>34</td><td><strong>365,91</strong></td></tr>
 </table>
 
@@ -197,9 +197,11 @@ que dependen el paso 5 y la app, que no puede bajarla para cargar el modelo. Se 
 checkpoints ya entrenados sin repetir la corrida, <code>model_utils.cargar_checkpoint()</code> admite
 explícitamente esa clase, que al heredar de <code>str</code> no compromete la guarda.</p>
 
-<p><strong>El zip se verifica antes de darlo por bueno.</strong> Los checkpoints de E1 y E2′ se
-perdieron porque nada controlaba qué había adentro de lo que se bajaba de Kaggle: tres zip con nombres
-distintos resultaron el mismo archivo. Ahora la celda de exportación reabre el zip y comprueba que esté
+<p><strong>El zip se verifica antes de darlo por bueno.</strong> En la primera tanda los checkpoints
+de E1 y E2′ se perdieron porque nada controlaba qué había adentro de lo que se bajaba de Kaggle: tres
+zip con nombres distintos resultaron el mismo archivo. Las tres últimas corridas se habían encadenado
+en la misma sesión interactiva, con <em>Quick Save</em>, y los tres zip eran la salida de la misma
+versión. Ahora la celda de exportación reabre el zip y comprueba que esté
 sano, que traiga exactamente los cuatro archivos de <code>&lt;corrida&gt;/</code>, que
 <code>mejor.pt</code> cargue con <code>weights_only=True</code> y que el experimento y la pérdida de
 validación del manifiesto y del checkpoint sean los de la corrida que acaba de terminar; si algo no
@@ -207,6 +209,26 @@ coincide, aborta. Imprime además el MD5, que dos corridas distintas no pueden r
 local contra el checkpoint de <code>scratch</code> (lo acepta) y pidiéndole que lo valide como si
 fuera de otro experimento (lo rechaza). La corrida del 4 de diciembre es anterior a esta celda: su
 evidencia no la muestra.</p>
+
+<p><strong>Los checkpoints perdidos se recuperaron, y la recuperación verificó el
+determinismo.</strong> El 12 de diciembre se volvieron a correr E2′ y E1, ahora con <strong>una
+versión de Kaggle por experimento</strong> (<em>Save &amp; Run All</em>, sesión limpia cada vez) y la
+celda de exportación nueva. Los cuatro checkpoints de <code>data/checkpoints/</code> se revisaron
+antes de darlos por buenos:</p>
+<ul>
+  <li><strong>Ningún archivo se repite:</strong> los 16 (cuatro por corrida) tienen SHA-256 y MD5
+  distintos, y los pesos de los cuatro <code>mejor.pt</code> también difieren entre sí.</li>
+  <li><strong>Cada carpeta es lo que dice ser:</strong> el experimento, el mejor epoch y la pérdida de
+  validación guardados <em>dentro</em> de <code>mejor.pt</code> coinciden con los del manifiesto y con
+  la tabla de arriba (E1 epoch 19 · 682,62; E2′ epoch 49 · 399,05).</li>
+  <li><strong>Las corridas repetidas dieron exactamente los mismos números:</strong> E1 vuelve a dar
+  682,62, y las 35 primeras epochs de E2′ reproducen las de E2 —corridas el 4 de diciembre, en otra
+  sesión— con diferencia 0,00 en cada pérdida de validación. En la T4 el entrenamiento es
+  determinístico entre sesiones.</li>
+</ul>
+<p>El checkpoint de E2 es el único anterior al arreglo de <code>str()</code>: sigue necesitando que
+<code>cargar_checkpoint()</code> admita <code>TorchVersion</code>. Los de E0, E1 y E2′ abren con
+<code>weights_only=True</code> sin ayuda.</p>
 
 <p><strong>La precisión mixta solo se pudo verificar en la corrida real.</strong> La rama de
 <code>autocast</code> y <code>GradScaler</code> únicamente se activa con CUDA, así que la prueba de
@@ -221,11 +243,11 @@ no se esconde.</p>
 <div class="nota">
 <p><strong>Qué modelo se exporta, y por qué no el mejor.</strong> A <code>prod/</code> va E2
 <code>finetune</code>, no E0, porque la consigna exige que el componente inteligente sea un modelo
-preentrenado ajustado. Entre los ajustados el mejor es E2′ <code>f2largo</code> (399,05), pero su
-checkpoint se perdió al bajarlo de Kaggle: los zip de las últimas corridas salieron repetidos y
-solo llegaron a disco los de <code>finetune</code> y <code>scratch</code>. Se exporta entonces
-<code>finetune</code> (438,29), que es el mejor ajustado disponible. Reexportar E2′ es volver a
-correr su notebook y el paso 5; no hace falta tocar código.</p>
+preentrenado ajustado. Entre los ajustados el mejor es E2′ <code>finetune_f2_largo</code> (399,05),
+y es el que corresponde exportar. La primera exportación usó E2 <code>finetune</code> (438,29) porque
+el checkpoint de E2′ se había perdido al bajarlo de Kaggle; desde el 12 de diciembre está recuperado
+(ver arriba), así que el reemplazo queda en manos del paso 4 —evaluar E2′ sobre prueba— y del paso 5
+—reexportarlo—. No hace falta tocar código.</p>
 </div>
 
 <div class="nota">

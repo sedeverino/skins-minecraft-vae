@@ -741,8 +741,14 @@ Hecho:
   mismo presupuesto de epochs el modelo **sin preentrenar reconstruye mejor**. El paso 4 lo matiza:
   E2 respeta mejor la condición de color (15,54 contra 21,25 de error), que es lo que controla el
   usuario de la app.
-- **Evaluación sobre prueba** de E2 y E0 (`data/results/` y `data/results/scratch/`). De E2:
-  pérdida 433,43, `is_slim` con accuracy 0,998 y MCC 0,996, error de color 15,5 de 255.
+- **Los cuatro checkpoints en `data/checkpoints/`** (`finetune`, `finetune_f2_largo`, `frozen` y
+  `scratch`). E1 y E2′ se volvieron a correr el 12-dic-2026, una versión de Kaggle por experimento, y
+  reprodujeron exactamente sus números. Verificados el 13-dic: ningún archivo repite SHA-256 ni MD5, y
+  el experimento, el epoch y la pérdida de adentro de cada `mejor.pt` coinciden con su manifiesto.
+- **Evaluación sobre prueba** de E2, E0 y E2′ (`data/results/`, `data/results/scratch/` y
+  `data/results/finetune_f2_largo/`). De E2: pérdida 433,43, `is_slim` con accuracy 0,998 y MCC
+  0,996, error de color 15,5 de 255. **E2′ mejora a E2 en todo:** pérdida 394,94, accuracy 0,999,
+  MCC 0,998 y error de color 12,7. E1 `frozen` no se evalúa sobre prueba: no es candidato.
 - **`prod/` completo y desplegado:** `app.py`, `utils.py` (copia de los módulos de `dev/`),
   `modelo.pth` (E2, 58 MB) y `README.md`. En
   **<https://skins-minecraft-vae-redes-neuronales-utn-frm.streamlit.app/>**.
@@ -752,10 +758,9 @@ Pendiente, en orden:
 
 1. **Poner la app en público.** Hoy redirige a `/-/login`: está desplegada como privada, así que
    quien abra el link sin sesión autorizada no la ve. Se cambia en *Settings > Sharing*.
-2. **Recuperar los checkpoints que no llegaron a disco.** De E1 `frozen` solo hay números de
-   validación —su carpeta traía por error el checkpoint de `scratch`— y el de E2′ `f2largo` se
-   perdió al bajarlo de Kaggle. Por eso se exportó E2 `finetune` (438,29) y no E2′ (399,05), que es
-   el mejor de los ajustados. Recuperarlo es volver a correr ese notebook y el paso 5.
+2. **Reexportar E2′.** `prod/modelo.pth` todavía es E2 `finetune` (438,29). E2′ ya está evaluado:
+   falta el paso 5 (`CORRIDA=finetune_f2_largo DIR_RESULTS=../data/results/finetune_f2_largo
+   FORZAR=1`), probar la app y actualizar los resúmenes 05 y 06.
 3. Presentación final.
 
 Dos deudas conocidas, anotadas donde corresponde:
