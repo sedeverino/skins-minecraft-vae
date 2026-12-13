@@ -4,11 +4,16 @@ data/
 *.parquet
 *.pt
 # Los outputs de Kaggle se bajan empaquetados: el zip es un intermedio.
+# Se guardan en data/zips/ (ya cubierta por data/, se nombra para que quede explicito).
 *.zip
+data/zips/
 
 # Material de la catedra: se usa en local, no se republica.
 docs/Trabajo Práctico Integrador*.pdf
 docs/consigna/
+
+# Guias de trabajo locales: no se publican.
+docs/guia-paso3-reentrenamiento.md
 
 # El HTML de la evidencia es un intermedio generado y pesado: al repo entra solo su PDF.
 docs/corridas/*.html
