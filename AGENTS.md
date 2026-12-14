@@ -750,23 +750,20 @@ Hecho:
   0,996, error de color 15,5 de 255. **E2′ mejora a E2 en todo:** pérdida 394,94, accuracy 0,999,
   MCC 0,998 y error de color 12,7. E1 `frozen` no se evalúa sobre prueba: no es candidato.
 - **`prod/` completo y desplegado:** `app.py`, `utils.py` (copia de los módulos de `dev/`),
-  `modelo.pth` (E2, 58 MB) y `README.md`. En
+  `modelo.pth` (E2′ `finetune_f2_largo`, 58 MB, reexportado el 13-dic) y `README.md`. En
   **<https://skins-minecraft-vae-redes-neuronales-utn-frm.streamlit.app/>**.
-- **El documento general**, 34 páginas, ensamblado con los siete fragmentos.
+- **El documento general**, 35 páginas, ensamblado con los siete fragmentos.
 
 Pendiente, en orden:
 
 1. **Poner la app en público.** Hoy redirige a `/-/login`: está desplegada como privada, así que
    quien abra el link sin sesión autorizada no la ve. Se cambia en *Settings > Sharing*.
-2. **Reexportar E2′.** `prod/modelo.pth` todavía es E2 `finetune` (438,29). E2′ ya está evaluado:
-   falta el paso 5 (`CORRIDA=finetune_f2_largo DIR_RESULTS=../data/results/finetune_f2_largo
-   FORZAR=1`), probar la app y actualizar los resúmenes 05 y 06.
-3. Presentación final.
+2. Presentación final.
 
 Dos deudas conocidas, anotadas donde corresponde:
 
 - El entrenamiento de E2 **no convergió**: su mejor epoch fue el último. Alargar la fase 2 mejora,
-  como mostró E2′.
+  como mostró E2′, pero E2′ **tampoco convergió** (mejor epoch 49 de 50).
 - `prod/requirements.txt` pinea torch 2.5.1+cpu y no la versión que guardó el checkpoint
   (2.11.0+cu130, la de Kaggle), contra lo que dice la sección 3. El motivo está escrito en el propio
   archivo: el entrenamiento fue en CUDA y la app corre en CPU, así que la rueda no podía coincidir, y

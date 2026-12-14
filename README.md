@@ -75,20 +75,20 @@ salen de `prod/modelo.pth`. Ver **[`prod/README.md`](prod/README.md)** para el d
 ## Resultados
 
 Medidos una sola vez sobre el conjunto de prueba (2.987 skins) y 2.000 skins generadas, con el
-modelo que se exporta a `prod/` (E2 `finetune`, epoch 34):
+modelo que se exporta a `prod/` (E2′ `finetune_f2_largo`, epoch 49):
 
 | | |
 |---|---|
-| Fidelidad de `is_slim` | accuracy **0,998** · F1 macro **0,998** · MCC **0,996** |
-| Error del color medio | 15,5 de 255 |
-| RMSE de reconstrucción | 38,2 de 255 |
-| Pérdida de prueba (β = 1) | 433,4 — contra 438,3 en validación, sin sobreajuste |
+| Fidelidad de `is_slim` | accuracy **0,999** · F1 macro **0,999** · MCC **0,998** |
+| Error del color medio | 12,7 de 255 |
+| RMSE de reconstrucción | 36,1 de 255 |
+| Pérdida de prueba (β = 1) | 394,9 — contra 399,1 en validación, sin sobreajuste |
 
 Se corrieron cuatro entrenamientos comparables. **El fine-tuning aporta mucho sobre dejar el encoder
-congelado** (438,3 contra 682,6 de pérdida de validación), que es lo que el trabajo tenía que
-demostrar. Pero el resultado completo es más interesante: **el mismo modelo entrenado desde cero
-reconstruye mejor** (365,9), aunque **respeta peor la condición de color** (21,3 contra 15,5 de
-error). El detalle está en los resúmenes de los pasos 3 y 4.
+congelado** (438,3 contra 682,6 de pérdida de validación, y 399,1 alargando la fase 2), que es lo
+que el trabajo tenía que demostrar. Pero el resultado completo es más interesante: **el mismo modelo
+entrenado desde cero reconstruye mejor** (365,9), aunque **respeta peor la condición de color** (21,3
+contra 12,7 de error). El detalle está en los resúmenes de los pasos 3 y 4.
 
 ## Más documentación
 
