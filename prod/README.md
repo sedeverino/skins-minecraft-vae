@@ -61,10 +61,10 @@ se entrenó (vienen dentro de `modelo.pth`):
 | Arquitectura | `cvae-resnet18-convtranspose`, 15.188.932 parámetros |
 | Latente | 128 dimensiones |
 | Condición | `[is_slim, mean_r, mean_g, mean_b]`, derivada de la propia imagen |
-| Entrenamiento | Kaggle, Tesla T4 — 20 epochs con el encoder congelado + 15 con todo descongelado |
-| Fidelidad de `is_slim` | accuracy 0,998 · F1 macro 0,998 · MCC 0,996 |
-| Error del color medio | 15,5 de 255 |
-| RMSE de reconstrucción | 38,2 de 255 |
+| Entrenamiento | Kaggle, Tesla T4 — 20 epochs con el encoder congelado + 30 con todo descongelado (E2′) |
+| Fidelidad de `is_slim` | accuracy 0,999 · F1 macro 0,999 · MCC 0,998 |
+| Error del color medio | 12,7 de 255 |
+| RMSE de reconstrucción | 36,1 de 255 |
 
 Las métricas salen del paso 4 del pipeline, medidas una sola vez sobre el conjunto
 de prueba. Están dentro de `modelo.pth` y la app las muestra en la barra lateral.
