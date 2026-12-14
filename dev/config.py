@@ -288,24 +288,29 @@ def versiones() -> dict[str, str]:
     torch y el manifiesto tiene que poder escribirse igual.
     """
     import sys
+    from importlib import metadata
 
     datos = {"python": sys.version.split()[0]}
-    for modulo, clave in (
-        ("torch", "torch"),
-        ("torchvision", "torchvision"),
-        ("numpy", "numpy"),
-        ("PIL", "pillow"),
-        ("sklearn", "scikit-learn"),
-        ("pyarrow", "pyarrow"),
-        ("huggingface_hub", "huggingface_hub"),
-    ):
+    # torch y torchvision se importan: solo el modulo trae el sufijo de la rueda
+    # (+cpu, +cu130), que los metadatos pierden y que dice donde corrio el paso.
+    # str() porque torch.__version__ es un TorchVersion, no un str: si este dict
+    # termina dentro de un .pt, el archivo deja de cargar con weights_only=True
+    # (ver el paso 3).
+    for modulo in ("torch", "torchvision"):
         try:
-            # str() porque torch.__version__ es un TorchVersion, no un str: si este
-            # dict termina dentro de un .pt, el archivo deja de cargar con
-            # weights_only=True (ver el paso 3).
-            datos[clave] = str(__import__(modulo).__version__)
+            datos[modulo] = str(__import__(modulo).__version__)
         except ImportError:
-            datos[clave] = "no instalado"
+            datos[modulo] = "no instalado"
+    # El resto se lee de los metadatos del paquete, SIN importarlo. Importar
+    # sklearn solo para leer su version mete en el proceso el OpenMP de MSVC
+    # (vcomp140) y el BLAS de scipy junto al OpenMP de Intel que ya cargo torch,
+    # y en Windows eso colgaba de forma intermitente el kernel de Jupyter en esta
+    # misma celda (paso 5, 13-dic-2026), aunque el paso no use sklearn.
+    for distribucion in ("numpy", "pillow", "scikit-learn", "pyarrow", "huggingface_hub"):
+        try:
+            datos[distribucion] = metadata.version(distribucion)
+        except metadata.PackageNotFoundError:
+            datos[distribucion] = "no instalado"
     return datos
 
 
