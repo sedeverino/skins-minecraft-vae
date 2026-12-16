@@ -641,6 +641,10 @@ entrega, o si cambió el código—, no en cada prueba.
 prod/
 ├── app.py             Interfaz de Streamlit
 ├── utils.py           Carga del modelo y pre/posprocesamiento (copia fiel del de dev/)
+├── tema.py            Estética del juego como CSS: tipografía, paleta, botones, fondo
+├── visor3d.py         Visor 3D de la skin puesta en el jugador (CSS 3D, sin librerías)
+├── fuentes/           Monocraft recortada a woff2 y su licencia (OFL 1.1)
+├── .streamlit/        config.toml con los colores de los widgets
 ├── modelo.pth         Salida del paso 5
 ├── requirements.txt
 └── README.md          Cómo clonar, instalar y ejecutar; URL de la app desplegada
@@ -649,13 +653,15 @@ prod/
 Contrato de la app, con tres funciones:
 
 - **Generar.** Controles: tipo de brazos (*classic* o *slim*), color medio (`st.color_picker`),
-  semilla y cantidad de skins (de 1 a 12). Muestra una grilla de skins generadas con `z ~ N(0, I)` y
-  la condición pedida.
+  semilla (de 0 a 9.999), temperatura (de 0,5 a 1,5, escala `z`) y cantidad de skins (de 1 a 6).
+  Muestra una grilla de skins generadas con `z ~ N(0, I)` y la condición pedida.
 - **Interpolar.** Dos skins de partida (semillas y condiciones) y un número de pasos: muestra la
   secuencia que resulta de interpolar **el latente y la condición**.
 - **Subir una skin.** Acepta un PNG de 64x64 RGBA con `st.file_uploader`: la reconstruye con el
   encoder y deja **cambiarle la condición** (por ejemplo, pasarla a *slim* o recolorearla)
   manteniendo su latente.
+- **Vista previa 3D** debajo del resultado de las tres funciones: la skin elegida puesta en el
+  jugador, con brazos *classic* o *slim* y capa externa, que se gira y se anima en el navegador.
 - **Posprocesamiento** de lo generado: alfa binarizado en 0,5, RGB en 0 donde alfa es 0, y, si se
   pidió *slim*, el bloque de la regla de `is_slim` forzado a transparente. Así el resultado es un PNG
   utilizable como skin.
