@@ -1,0 +1,21 @@
+# Tema de la app con la paleta del juego. Streamlit lee este archivo como config
+# "a nivel de script" (la carpeta del archivo que se le pasa a `streamlit run`),
+# asi que vale tanto con `streamlit run prod/app.py` desde la raiz como desde prod/.
+#
+# Esto pinta los acentos de los widgets (radio, slider, pestanas). La tipografia,
+# los botones, los paneles y el fondo de tierra los pone el CSS de tema.py, que
+# funciona aunque este archivo no se lea.
+
+[theme]
+base = "dark"
+primaryColor = "#5D9C38"             # verde pasto
+backgroundColor = "#1E140D"          # tierra en sombra
+secondaryBackgroundColor = "#373737" # ranura del inventario, oscura
+textColor = "#FFFFFF"
+linkColor = "#55FFFF"
+baseRadius = "none"
+
+[theme.sidebar]
+backgroundColor = "#C6C6C6"          # panel del inventario
+secondaryBackgroundColor = "#8B8B8B" # ranura del inventario
+textColor = "#3F3F3F"

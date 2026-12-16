@@ -3,6 +3,10 @@ App de Streamlit: generador de skins de Minecraft.
 
 Tres funciones sobre el mismo CVAE: generar desde ruido con una condicion,
 interpolar entre dos skins, y reconstruir una skin subida cambiandole la condicion.
+En las tres, la skin elegida se ve puesta sobre el jugador en un visor 3D.
+
+La estetica (tipografia pixelada, paleta y botones del juego) vive en `tema.py`,
+y el visor 3D en `visor3d.py`.
 
     streamlit run prod/app.py
 
@@ -11,17 +15,31 @@ construye con `weights=None` y los pesos salen de `modelo.pth` (AGENTS.md, sec. 
 """
 from __future__ import annotations
 
+from functools import cache
+
 import numpy as np
 import streamlit as st
 import torch
 
+import tema
 import utils
+import visor3d
 
 ESCALA = 6  # cuanto se amplia cada skin para mostrarla, sin suavizado
 MAX_SKINS = 12
+ALTO_VISOR = 470  # alto del visor 3D en pixeles
 
-st.set_page_config(page_title="Generador de skins de Minecraft", page_icon="🎮",
+st.set_page_config(page_title="Generador de skins de Minecraft", page_icon="⛏️",
                    layout="wide")
+
+
+@cache
+def hoja_de_estilos() -> str:
+    """El CSS del tema se arma una sola vez: trae las fuentes en base64."""
+    return tema.css()
+
+
+st.html(hoja_de_estilos())
 
 
 @st.cache_resource(show_spinner="Cargando el modelo...")
@@ -33,9 +51,9 @@ def cargar():
 
 def mostrar_skin(columna, img, titulo: str, clave: str) -> None:
     """Dibuja una skin ampliada sin suavizado y ofrece el PNG real de 64x64."""
-    columna.image(utils.ampliar(img, ESCALA), caption=titulo, use_container_width=True)
+    columna.image(utils.ampliar(img, ESCALA), caption=titulo, width="stretch")
     columna.download_button("PNG 64x64", utils.a_png_bytes(img), f"{clave}.png",
-                            "image/png", key=f"dl_{clave}", use_container_width=True)
+                            "image/png", key=f"dl_{clave}", width="stretch")
 
 
 def grilla_de_skins(imagenes, titulos, prefijo: str, columnas: int = 4) -> None:
@@ -44,6 +62,25 @@ def grilla_de_skins(imagenes, titulos, prefijo: str, columnas: int = 4) -> None:
         fila = st.columns(columnas)
         for hueco, i in enumerate(range(inicio, min(inicio + columnas, len(imagenes)))):
             mostrar_skin(fila[hueco], imagenes[i], titulos[i], f"{prefijo}_{i}")
+
+
+def vista_previa_3d(imagenes, titulos, slims, clave: str) -> None:
+    """Visor 3D de una de las skins: se elige cual y se la ve puesta en el jugador.
+
+    El visor corre en el navegador (CSS 3D, sin librerias), asi que girarlo o
+    animarlo no provoca reruns de Streamlit.
+    """
+    st.subheader("Vista previa 3D")
+    opciones = list(range(len(imagenes)))
+    elegida = st.segmented_control(
+        "Skin a probar", opciones, default=0, format_func=lambda i: titulos[i],
+        key=f"v3d_{clave}_{len(imagenes)}")
+    elegida = 0 if elegida is None else elegida
+    brazos = "slim" if slims[elegida] else "classic"
+    st.iframe(
+        visor3d.html_visor(imagenes[elegida], slims[elegida], alto=ALTO_VISOR,
+                           titulo=f"{titulos[elegida]} · {brazos}"),
+        height=ALTO_VISOR)
 
 
 def generar_skins(modelo, is_slim: bool, rgb01, semilla: int, cantidad: int):
@@ -57,11 +94,12 @@ def generar_skins(modelo, is_slim: bool, rgb01, semilla: int, cantidad: int):
 
 modelo, meta = cargar()
 
-st.title("Generador de skins de Minecraft")
-st.caption(
+st.html(tema.cabecera(
+    "Generador de skins",
     "Autoencoder variacional condicional con un encoder ResNet18 preentrenado en "
-    "ImageNet y ajustado. TP Integrador de Redes Neuronales Profundas — UTN FRM."
-)
+    "ImageNet y ajustado. TP Integrador de Redes Neuronales Profundas — UTN FRM.",
+    "¡Ahora en 3D!",
+))
 
 with st.sidebar:
     st.header("El modelo")
@@ -110,7 +148,9 @@ with generar_tab:
         skins, brazos_hechas, color_hecho, semilla_hecha = st.session_state["generadas"]
         st.caption(f"{len(skins)} skins *{brazos_hechas}* con color {color_hecho} "
                    f"y semilla {semilla_hecha}.")
-        grilla_de_skins(skins, [f"#{i + 1}" for i in range(len(skins))], "gen")
+        titulos = [f"#{i + 1}" for i in range(len(skins))]
+        grilla_de_skins(skins, titulos, "gen")
+        vista_previa_3d(skins, titulos, [brazos_hechas == "slim"] * len(skins), "gen")
 
 # ---------------------------------------------------------------------------
 # Interpolar
@@ -151,6 +191,8 @@ with interpolar_tab:
         imagenes = st.session_state["interpoladas"]
         titulos = [f"{k / (len(imagenes) - 1):.2f}" for k in range(len(imagenes))]
         grilla_de_skins(imagenes, titulos, "int", columnas=min(len(imagenes), 6))
+        vista_previa_3d(imagenes, titulos,
+                        [utils.detectar_is_slim(img) for img in imagenes], "int")
 
 # ---------------------------------------------------------------------------
 # Subir una skin
@@ -214,6 +256,10 @@ with subir_tab:
             ]
             grilla_de_skins([i for i, _ in salida], [t for _, t in salida], "sub",
                             columnas=3)
+            vista_previa_3d([i for i, _ in salida],
+                            ["original", "reconstruida", "condición nueva"],
+                            [detectado == "slim", detectado == "slim", slim_destino],
+                            "sub")
 
             st.caption(
                 "La reconstrucción sale borrosa: el modelo se entrenó con error "

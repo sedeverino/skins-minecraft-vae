@@ -11,6 +11,10 @@ Es lo único que hace falta para desplegar.
 prod/
 ├── app.py             la interfaz
 ├── utils.py           el modelo y el pre/posprocesamiento (copia fiel de dev/)
+├── tema.py            la estética del juego: tipografía pixelada, paleta, botones
+├── visor3d.py         el visor 3D de la skin puesta en el jugador
+├── fuentes/           Monocraft recortada a woff2, con su licencia (OFL 1.1)
+├── .streamlit/        config.toml con los colores del tema
 ├── modelo.pth         el modelo entrenado — 58 MB
 ├── requirements.txt
 └── README.md
@@ -39,6 +43,25 @@ Arranca en CPU y **no descarga nada de internet**: el encoder se construye con
 | **Generar** | Muestrea `z ~ N(0, I)` y decodifica con la condición que pidas: tipo de brazos, color medio, semilla y de 1 a 12 skins. La semilla hace el resultado repetible. |
 | **Interpolar** | Interpola **el latente y la condición a la vez** entre dos skins. Si solo se moviera el latente, el tipo de brazos y el color saltarían de golpe en el medio. |
 | **Subir una skin** | Codifica un PNG de 64×64 RGBA a su latente y lo vuelve a decodificar con **otra** condición: así se la pasa a *slim* o se la recolorea sin perder quién es. |
+
+Debajo de cada resultado hay una **vista previa 3D**: se elige una de las skins y
+se la ve puesta en el jugador, con brazos *classic* o *slim* según corresponda.
+Se arrastra para girarla, y tiene botones para girar sola, caminar, mostrar u
+ocultar la capa externa (sombrero, campera, mangas) y ver el frente o la espalda.
+Está hecha con transformaciones 3D de CSS, sin WebGL ni librerías: cada cara de
+cada caja del jugador es un `div` cuyo fondo es la región del atlas que le toca.
+Corre en el navegador, así que moverla no recalcula nada en el servidor.
+
+## La estética
+
+La interfaz imita la del juego sin copiar ninguno de sus recursos. La tipografía
+es [Monocraft](https://github.com/IdreesInc/Monocraft) (SIL Open Font License 1.1),
+recortada al alfabeto latino y embebida en base64. Los colores son los del texto del
+juego, el gris de los paneles del inventario y el verde del pasto. El fondo de
+tierra es una baldosa de 16×16 generada al vuelo con una semilla fija. Nada se
+descarga de internet. Todo el estilo está en `tema.py`, que lo inyecta como CSS:
+funciona aunque no se lea `.streamlit/config.toml`, que solo pinta los acentos de
+los widgets.
 
 Cada skin se muestra ampliada **sin suavizado** —interpolar pixel art lo arruina— y
 se descarga como el PNG real de 64×64, usable en el juego.
