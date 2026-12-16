@@ -26,7 +26,15 @@ import utils
 import visor3d
 
 ESCALA = 6  # cuanto se amplia cada skin para mostrarla, sin suavizado
-MAX_SKINS = 12
+MAX_SKINS = 6
+# La semilla solo identifica un sorteo del latente: semillas vecinas dan skins sin
+# relacion y el valor no cambia la calidad. El tope es de usabilidad: un numero de
+# hasta 4 cifras es facil de anotar y compartir.
+SEMILLA_MAX = 9_999
+# La temperatura escala z ~ N(0, I). Por debajo de 1 acerca las skins al centro del
+# latente (mas prolijas y parecidas entre si); por encima las aleja (mas variadas y
+# raras). Fuera de este rango el decoder sale de la zona que vio al entrenar.
+TEMPERATURA_MIN, TEMPERATURA_MAX = 0.5, 1.5
 ALTO_VISOR = 470  # alto del visor 3D en pixeles
 
 st.set_page_config(page_title="Generador de skins de Minecraft", page_icon="⛏️",
@@ -83,10 +91,11 @@ def vista_previa_3d(imagenes, titulos, slims, clave: str) -> None:
         height=ALTO_VISOR)
 
 
-def generar_skins(modelo, is_slim: bool, rgb01, semilla: int, cantidad: int):
+def generar_skins(modelo, is_slim: bool, rgb01, semilla: int, cantidad: int,
+                  temperatura: float = 1.0):
     """Genera `cantidad` skins ya posprocesadas, listas para usar en el juego."""
     condicion = utils.condicion_pedida(int(is_slim), rgb01)
-    z = utils.muestrear_z(cantidad, modelo.dim_latente, semilla)
+    z = utils.muestrear_z(cantidad, modelo.dim_latente, semilla) * temperatura
     salida = utils.generar(modelo, np.repeat(condicion[None, :], cantidad, axis=0), z=z)
     return [utils.posprocesar(img, is_slim=is_slim)
             for img in utils.tensor_a_imagenes(salida)]
@@ -132,22 +141,34 @@ with generar_tab:
     st.write("Se muestrea el latente de una normal y se decodifica con la condición "
              "que pidas. La semilla hace que el resultado sea repetible.")
 
-    c1, c2, c3, c4 = st.columns([1.2, 1, 1, 1])
+    c1, c2, c3, c4, c5 = st.columns([1.2, 0.8, 1, 1, 1])
     brazos = c1.radio("Tipo de brazos", ["classic", "slim"], horizontal=True,
                       key="gen_brazos")
     color = c2.color_picker("Color medio", "#6d524a", key="gen_color")
-    semilla = c3.number_input("Semilla", 0, 999_999, 42, key="gen_semilla")
-    cantidad = c4.slider("Cuántas", 1, MAX_SKINS, 8, key="gen_cantidad")
+    semilla = c3.number_input(
+        "Semilla", 0, SEMILLA_MAX, 42, key="gen_semilla",
+        help="Identifica el sorteo: la misma semilla da las mismas skins. Un número "
+             "más alto o más bajo no da skins mejores ni peores, solo otras.")
+    cantidad = c4.slider("Cuántas", 1, MAX_SKINS, MAX_SKINS, key="gen_cantidad")
+    temperatura = c5.slider(
+        "Temperatura", TEMPERATURA_MIN, TEMPERATURA_MAX, 1.0, 0.1,
+        key="gen_temperatura",
+        help="Escala el latente. Baja: skins más prolijas y parecidas entre sí. "
+             "Alta: más variadas y raras.")
 
     if st.button("Generar", type="primary", key="gen_boton"):
         skins = generar_skins(modelo, brazos == "slim", utils.hex_a_rgb01(color),
-                              int(semilla), int(cantidad))
-        st.session_state["generadas"] = (skins, brazos, color, int(semilla))
+                              int(semilla), int(cantidad), float(temperatura))
+        st.session_state["generadas"] = (skins, brazos, color, int(semilla),
+                                         float(temperatura))
 
+    if len(st.session_state.get("generadas", ())) != 5:
+        st.session_state.pop("generadas", None)  # formato de una version anterior
     if "generadas" in st.session_state:
-        skins, brazos_hechas, color_hecho, semilla_hecha = st.session_state["generadas"]
-        st.caption(f"{len(skins)} skins *{brazos_hechas}* con color {color_hecho} "
-                   f"y semilla {semilla_hecha}.")
+        (skins, brazos_hechas, color_hecho, semilla_hecha,
+         temperatura_hecha) = st.session_state["generadas"]
+        st.caption(f"{len(skins)} skins *{brazos_hechas}* con color {color_hecho}, "
+                   f"semilla {semilla_hecha} y temperatura {temperatura_hecha:.1f}.")
         titulos = [f"#{i + 1}" for i in range(len(skins))]
         grilla_de_skins(skins, titulos, "gen")
         vista_previa_3d(skins, titulos, [brazos_hechas == "slim"] * len(skins), "gen")
@@ -165,13 +186,13 @@ with interpolar_tab:
         st.markdown("**Origen**")
         brazos0 = st.radio("Brazos", ["classic", "slim"], horizontal=True, key="int_b0")
         color0 = st.color_picker("Color", "#6d524a", key="int_c0")
-        semilla0 = st.number_input("Semilla", 0, 999_999, 1, key="int_s0")
+        semilla0 = st.number_input("Semilla", 0, SEMILLA_MAX, 1, key="int_s0")
     with der:
         st.markdown("**Destino**")
         brazos1 = st.radio("Brazos", ["classic", "slim"], horizontal=True, index=1,
                            key="int_b1")
         color1 = st.color_picker("Color", "#3b4b7a", key="int_c1")
-        semilla1 = st.number_input("Semilla", 0, 999_999, 2, key="int_s1")
+        semilla1 = st.number_input("Semilla", 0, SEMILLA_MAX, 2, key="int_s1")
 
     pasos = st.slider("Pasos", 3, 12, utils.N_PASOS_INTERPOLACION, key="int_pasos")
 

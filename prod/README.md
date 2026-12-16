@@ -40,7 +40,7 @@ Arranca en CPU y **no descarga nada de internet**: el encoder se construye con
 
 | Pestaña | Qué hace |
 |---|---|
-| **Generar** | Muestrea `z ~ N(0, I)` y decodifica con la condición que pidas: tipo de brazos, color medio, semilla y de 1 a 12 skins. La semilla hace el resultado repetible. |
+| **Generar** | Muestrea `z ~ N(0, I)` y decodifica con la condición que pidas: tipo de brazos, color medio, semilla (de 0 a 9.999), temperatura (de 0,5 a 1,5) y de 1 a 6 skins. La semilla hace el resultado repetible; la temperatura escala el latente: baja da skins más prolijas, alta más variadas. |
 | **Interpolar** | Interpola **el latente y la condición a la vez** entre dos skins. Si solo se moviera el latente, el tipo de brazos y el color saltarían de golpe en el medio. |
 | **Subir una skin** | Codifica un PNG de 64×64 RGBA a su latente y lo vuelve a decodificar con **otra** condición: así se la pasa a *slim* o se la recolorea sin perder quién es. |
 
