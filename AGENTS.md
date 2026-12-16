@@ -756,15 +756,14 @@ Hecho:
   0,996, error de color 15,5 de 255. **E2′ mejora a E2 en todo:** pérdida 394,94, accuracy 0,999,
   MCC 0,998 y error de color 12,7. E1 `frozen` no se evalúa sobre prueba: no es candidato.
 - **`prod/` completo y desplegado:** `app.py`, `utils.py` (copia de los módulos de `dev/`),
-  `modelo.pth` (E2′ `finetune_f2_largo`, 58 MB, reexportado el 13-dic) y `README.md`. En
+  `modelo.pth` (E2′ `finetune_f2_largo`, 58 MB, reexportado el 13-dic) y `README.md`, más la
+  estética del juego (`tema.py`) y el visor 3D (`visor3d.py`). **Pública** desde el 15-dic en
   **<https://skins-minecraft-vae-redes-neuronales-utn-frm.streamlit.app/>**.
 - **El documento general**, 35 páginas, ensamblado con los siete fragmentos.
 
-Pendiente, en orden:
+Pendiente:
 
-1. **Poner la app en público.** Hoy redirige a `/-/login`: está desplegada como privada, así que
-   quien abra el link sin sesión autorizada no la ve. Se cambia en *Settings > Sharing*.
-2. Presentación final.
+1. Presentación final.
 
 Dos deudas conocidas, anotadas donde corresponde:
 

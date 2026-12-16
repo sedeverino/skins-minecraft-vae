@@ -41,11 +41,11 @@ que es lo que cumple el requisito de fine-tuning de la cátedra. El decoder es p
 | Fine-tuning de un modelo preentrenado (**no** usarlo tal cual) | ResNet18 con pesos de ImageNet como encoder, ajustada en `dev/03_train.py` |
 | Entrenamiento en **PyTorch** | `dev/03_train.py` |
 | Dataset público | `javi22/minecraft-skins` en Hugging Face (ver la etapa 1 por la licencia) |
-| Interfaz en **Streamlit**, funcional (no hace falta UI elaborada) | `prod/app.py`, pendiente |
-| Desplegada en hosting gratuito (se recomienda Streamlit Cloud), con la URL en el README | pendiente |
+| Interfaz en **Streamlit**, funcional (no hace falta UI elaborada) | `prod/app.py`: generar, interpolar, subir una skin y vista previa 3D |
+| Desplegada en hosting gratuito (se recomienda Streamlit Cloud), con la URL en el README | Streamlit Community Cloud, pública: <https://skins-minecraft-vae-redes-neuronales-utn-frm.streamlit.app/> |
 | Estructura `data/` + `dev/` + `prod/` | ver `AGENTS.md` (con `notebooks/` y `docs/` de más) |
-| `prod/` con `app.py`, `utils.py`, `requirements.txt`, `README.md` y `modelo.pth` | pendiente |
-| Notebooks que documenten dataset, entrenamiento y evaluación | pendiente: se generan desde los scripts de `dev/` |
+| `prod/` con `app.py`, `utils.py`, `requirements.txt`, `README.md` y `modelo.pth` | completo (más `tema.py`, `visor3d.py` y `fuentes/`) |
+| Notebooks que documenten dataset, entrenamiento y evaluación | `notebooks/`, generados desde los scripts de `dev/`, con su evidencia en `docs/corridas/` |
 | Presentación final en PowerPoint (15 min) con demo en vivo | pendiente |
 
 ---

@@ -3,11 +3,11 @@
 pedirle al modelo una skin, sin saber nada de VAEs ni de PyTorch.</p>
 
 <table class="ficha">
-  <tr><th>Código</th><td><code>prod/app.py</code> · <code>prod/utils.py</code> · <code>prod/modelo.pth</code></td></tr>
+  <tr><th>Código</th><td><code>prod/app.py</code> · <code>prod/utils.py</code> · <code>prod/tema.py</code> · <code>prod/visor3d.py</code> · <code>prod/modelo.pth</code></td></tr>
   <tr><th>Etapa</th><td>4 de la cátedra — despliegue del componente inteligente</td></tr>
-  <tr><th>Verificada</th><td>4 de diciembre de 2026 &mdash; local, Windows 11, Python 3.12.1, Streamlit 1.68.0. Reverificada el 13-dic con el modelo nuevo (<code>streamlit.testing.AppTest</code>: carga, Generar e Interpolar sin errores)</td></tr>
+  <tr><th>Verificada</th><td>4 de diciembre de 2026 &mdash; local, Windows 11, Python 3.12.1, Streamlit 1.68.0. Reverificada el 13-dic con el modelo nuevo y el 15-dic con la estética y el visor 3D (<code>streamlit.testing.AppTest</code>: carga, Generar e Interpolar sin errores; capturas con Edge headless)</td></tr>
   <tr><th>Modelo</th><td><code>finetune_f2_largo</code> (E2′), epoch 49 — 58,0 MB. Reemplazó a E2 <code>finetune</code> el 13-dic</td></tr>
-  <tr><th>Despliegue</th><td>Streamlit Community Cloud — <strong>pendiente</strong>, requiere sesión de navegador</td></tr>
+  <tr><th>Despliegue</th><td>Streamlit Community Cloud, <strong>pública</strong> desde el 15-dic: <a href="https://skins-minecraft-vae-redes-neuronales-utn-frm.streamlit.app/">https://skins-minecraft-vae-redes-neuronales-utn-frm.streamlit.app/</a></td></tr>
 </table>
 
 <h2>Qué hace y por qué así</h2>
@@ -77,11 +77,10 @@ el jugador, con brazos <em>classic</em> o <em>slim</em> y su capa externa, y se 
 </table>
 
 <div class="nota">
-<p><strong>Lo que no se pudo verificar sin un navegador:</strong> el renderizado real de la interfaz.
-Se comprobó que el servidor levanta, que el script corre entero sin excepciones y que toda la lógica
-—generar, interpolar, reconstruir, posprocesar, manejar errores— da los resultados esperados llamada
-por llamada. Lo que queda sin probar es que los widgets se vean como se espera, y eso se cierra
-abriendo la app.</p>
+<p><strong>El renderizado se verificó aparte.</strong> <code>AppTest</code> comprueba que el script corre
+entero y que la lógica —generar, interpolar, reconstruir, posprocesar, manejar errores— da lo esperado,
+pero no dibuja la interfaz. Eso se cerró el 15-dic con capturas de la app corriendo en Edge headless,
+incluida la vista previa 3D, y abriendo la app desplegada.</p>
 </div>
 
 <h2>Despliegue</h2>
